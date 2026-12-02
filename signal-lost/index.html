@@ -1,9 +1,18 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Signal Lost</title>
+<script>
+  // Språk: engelska som standard, svenska som val (?lang=sv, knappen EN/SV eller L)
+  window.__signalLang = (function () {
+    var m = /[?&]lang=(en|sv)\b/.exec(location.search), l = m ? m[1] : null;
+    try { l = l || localStorage.getItem('signal-lost.lang'); } catch (e) { /* privat läge */ }
+    return l === 'sv' ? 'sv' : 'en';
+  })();
+  document.documentElement.lang = window.__signalLang;
+</script>
 <style>
   :root {
     --bg: #04080b; --ink: #d6e4e0; --dim: #7c958f; --green: #6dffbf; --red: #ff4a36; --amber: #ffb54a;
@@ -40,7 +49,11 @@
   #toast { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; font-size: 15px; letter-spacing: 0.22em; color: var(--green); text-shadow: 0 0 14px rgba(109,255,191,0.5), 0 1px 4px #000; opacity: 0; transition: opacity 0.5s; max-width: calc(100vw - 32px); }
   #toast.show { opacity: 1; }
   #toast small { display: block; margin-top: 6px; color: var(--dim); letter-spacing: 0.1em; font-size: 12px; }
-  #mute { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(214,228,224,0.2); background: var(--panel); color: var(--ink); font-size: 17px; cursor: pointer; pointer-events: auto; }
+  #hud-btns { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: auto; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(214,228,224,0.2); background: var(--panel); color: var(--ink); font-size: 17px; cursor: pointer; font-family: var(--mono); }
+  .lang-btn { font-size: 13px; letter-spacing: 0.06em; }
+  .lang-link { margin-top: 6px; font: inherit; font-size: 13px; color: var(--dim); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; padding: 8px 12px; }
+  .lang-link:hover { color: var(--ink); }
 
   /* ---------- Touch ---------- */
   #touch { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
@@ -84,19 +97,22 @@
 </style>
 </head>
 <body>
-<div id="boot">SÖKER SIGNAL …</div>
+<div id="boot" data-t="booting">SEARCHING FOR SIGNAL …</div>
 
 <div id="shade"></div>
 <div id="danger"></div>
 <canvas id="grain" width="320" height="180"></canvas>
 
 <div id="hud" class="hidden">
-  <div id="tx">STÖRSÄNDARE<b id="tx-count">0/3</b><div class="row" id="tx-dots"></div></div>
+  <div id="tx"><span data-t="jammers"></span><b id="tx-count">0/3</b><div class="row" id="tx-dots"></div></div>
   <div id="cross"></div>
   <div id="prompt" class="hidden"><span id="prompt-text"></span><div id="bar"><i></i></div></div>
   <div id="toast"></div>
   <div id="status"></div>
-  <button id="mute" aria-label="Ljud av/på">🔊</button>
+  <div id="hud-btns">
+    <button class="icon-btn" id="mute" data-t-title="soundKey" data-t-aria="sound">🔊</button>
+    <button class="icon-btn lang-btn" id="btn-lang" data-t="langShort" data-t-title="langKey" data-t-aria="langName"></button>
+  </div>
 </div>
 
 <div id="touch" class="hidden">
@@ -104,53 +120,55 @@
   <div id="tz-look"></div>
   <div id="stick" class="hidden"><i></i></div>
   <div id="tbtns">
-    <button class="tb" id="tb-e">HÅLL<br>E</button>
-    <button class="tb act" id="tb-f">LAMPA</button>
-    <button class="tb" id="tb-s">SMYG</button>
+    <button class="tb" id="tb-e" data-t="tbHold"></button>
+    <button class="tb act" id="tb-f" data-t="tbLight"></button>
+    <button class="tb" id="tb-s" data-t="tbSneak"></button>
   </div>
 </div>
 
 <div id="blackout"></div>
 
 <div id="screen-start" class="screen hidden"><div class="card">
-  <div class="kicker">RELÄSTATION 7 · NORRSKOGEN · 02:47</div>
+  <div class="kicker" data-t="kicker"></div>
   <h1>SIGNAL LOST</h1>
-  <p class="lead">Tre störsändare pulserar ute i mörkret. Hitta dem och bryt strömmen – utan att väcka det som lyssnar mellan träden.</p>
-  <p class="phones">🎧 Använd hörlurar. Signalmätaren piper snabbare och ljusare ju närmare du är och ju rakare du siktar mot en sändare.</p>
-  <p>Det hör dina steg och ser ditt ljus. Mullrar marken – släck lampan och smyg.</p>
-  <div class="keys"><kbd>WASD</kbd> gå · <kbd>Mus</kbd> titta · <kbd>Shift</kbd> smyg · <kbd>F</kbd> ficklampa · <kbd>E</kbd> håll för att stänga av · <kbd>M</kbd> ljud · <kbd>Esc</kbd> paus</div>
-  <button class="btn" id="btn-start">Gå in i skogen</button>
-  <p class="small" id="start-hint">Klicka i spelet för att styra med musen. Piltangenter och musdrag fungerar också.</p>
+  <p class="lead" data-t="intro"></p>
+  <p class="phones" data-t="phones"></p>
+  <p data-t="warn"></p>
+  <div class="keys" data-t="keys"></div>
+  <button class="btn" id="btn-start" data-t="start"></button>
+  <p class="small" id="start-hint"></p>
+  <button class="lang-link" id="btn-lang-start" data-t="langSwitch"></button>
 </div></div>
 
 <div id="screen-pause" class="screen hidden"><div class="card">
-  <h2>PAUS</h2>
-  <p>Signalen väntar.</p>
-  <button class="btn" id="btn-resume">Fortsätt</button>
+  <h2 data-t="paused"></h2>
+  <p data-t="pausedSub"></p>
+  <button class="btn" id="btn-resume" data-t="resume"></button>
 </div></div>
 
 <div id="screen-over" class="screen hidden"><div class="card">
-  <div class="kicker">ANSLUTNINGEN BRÖTS</div>
-  <h2 class="red">SIGNALEN TYSTNADE</h2>
-  <p class="lead">Det hittade dig.</p>
+  <div class="kicker" data-t="overKicker"></div>
+  <h2 class="red" id="over-title" data-t="overTitle"></h2>
+  <p class="lead" data-t="overLead"></p>
   <p class="stats" id="over-stats"></p>
-  <button class="btn" id="btn-retry">Försök igen</button>
-  <p class="small">Sändarna flyttas varje runda. Tryck R för att börja om.</p>
+  <button class="btn" id="btn-retry" data-t="retry"></button>
+  <p class="small" data-t="overSmall"></p>
 </div></div>
 
 <div id="screen-win" class="screen hidden"><div class="card">
-  <div class="kicker">0 AKTIVA SÄNDARE</div>
-  <h2 class="green">TYSTNAD</h2>
-  <p class="lead">Alla tre störsändare är avstängda. Skogen andas ut – och det som lyssnade försvinner in i dimman.</p>
+  <div class="kicker" data-t="winKicker"></div>
+  <h2 class="green" id="win-title" data-t="winTitle"></h2>
+  <p class="lead" data-t="winLead"></p>
   <p class="stats" id="win-stats"></p>
-  <button class="btn" id="btn-again">Spela igen</button>
-  <p class="small">Nya positioner varje runda.</p>
+  <button class="btn" id="btn-again" data-t="playAgain"></button>
+  <p class="small" data-t="winSmall"></p>
 </div></div>
 
 <script>
   setTimeout(function () {
-    if (!window.__signalBooted) document.getElementById('boot').innerHTML =
-      'INGEN SIGNAL<br><br>Spelet kunde inte ladda three.js från internet.<br>Kontrollera anslutningen och ladda om sidan.';
+    if (!window.__signalBooted) document.getElementById('boot').innerHTML = window.__signalLang === 'sv'
+      ? 'INGEN SIGNAL<br><br>Spelet kunde inte ladda three.js från internet.<br>Kontrollera anslutningen och ladda om sidan.'
+      : 'NO SIGNAL<br><br>The game could not load three.js from the internet.<br>Check your connection and reload the page.';
   }, 12000);
 </script>
 <script type="importmap">
@@ -186,6 +204,65 @@ const CONFIG = {
   },
   saveKey: 'signal-lost.best',
 };
+
+/* =============================== TEXT =============================== */
+// All text i spelet; engelska är standard, svenska ett val
+const TEXT = {
+  en: {
+    booting: 'SEARCHING FOR SIGNAL …', jammers: 'JAMMERS',
+    kicker: 'RELAY STATION 7 · NORTH WOODS · 02:47',
+    intro: 'Three jammers are pulsing out in the dark. Find them and cut the power, without waking what is listening between the trees.',
+    phones: '🎧 Wear headphones. The signal meter beeps faster and brighter the closer you are and the straighter you aim at a transmitter.',
+    warn: 'It hears your steps and sees your light. When the ground starts to rumble, kill the light and sneak.',
+    keys: '<kbd>WASD</kbd> walk · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sneak · <kbd>F</kbd> flashlight · <kbd>E</kbd> hold to shut down · <kbd>M</kbd> sound · <kbd>L</kbd> language · <kbd>Esc</kbd> pause',
+    start: 'Enter the forest',
+    hintKeys: 'Click in the game to look with the mouse. Arrow keys and mouse drag work too.',
+    hintTouch: 'Left thumb walks, right thumb looks. Buttons on the right: hold E, light and sneak.',
+    langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)', langSwitch: 'Spela på svenska',
+    sound: 'Sound on or off', soundKey: 'Sound on/off (M)',
+    tbHold: 'HOLD<br>E', tbLight: 'LIGHT', tbSneak: 'SNEAK',
+    paused: 'PAUSED', pausedSub: 'The signal is waiting.', resume: 'Resume',
+    overKicker: 'CONNECTION LOST', overTitle: 'THE SIGNAL WENT SILENT', overLead: 'It found you.', retry: 'Try again',
+    overSmall: 'The transmitters move every round. Press R to start over.',
+    winKicker: '0 ACTIVE TRANSMITTERS', winTitle: 'SILENCE', playAgain: 'Play again', winSmall: 'New positions every round.',
+    winLead: 'All three jammers are shut down. The forest breathes out, and what was listening fades into the fog.',
+    promptKeys: '<kbd>E</kbd> hold – cut the power', promptTouch: 'Hold the <kbd>E</kbd> button – cut the power',
+    lightOn: 'LIGHT ON', lightOff: 'LIGHT OFF', still: 'STILL', sneaking: 'SNEAKING', walking: 'WALKING',
+    goal: 'FIND THE THREE JAMMERS', goalSub: 'Listen to the signal meter. Faster beeps = closer.',
+    shut: (n, of) => `JAMMER ${n}/${of} SHUT DOWN`, shutFirst: 'The bang was heard. Something is moving towards the sound.', shutOne: 'One transmitter left.',
+    broken: 'THE SIGNAL IS BROKEN',
+    overStats: (t, n) => `Time ${t} · ${n}/3 shut down`,
+    winStats: (t, h, best) => `Time ${t} · hunted ${h} ${h === 1 ? 'time' : 'times'} · ${best ? 'best ' + best : 'new record'}`,
+  },
+  sv: {
+    booting: 'SÖKER SIGNAL …', jammers: 'STÖRSÄNDARE',
+    kicker: 'RELÄSTATION 7 · NORRSKOGEN · 02:47',
+    intro: 'Tre störsändare pulserar ute i mörkret. Hitta dem och bryt strömmen – utan att väcka det som lyssnar mellan träden.',
+    phones: '🎧 Använd hörlurar. Signalmätaren piper snabbare och ljusare ju närmare du är och ju rakare du siktar mot en sändare.',
+    warn: 'Det hör dina steg och ser ditt ljus. Mullrar marken – släck lampan och smyg.',
+    keys: '<kbd>WASD</kbd> gå · <kbd>Mus</kbd> titta · <kbd>Shift</kbd> smyg · <kbd>F</kbd> ficklampa · <kbd>E</kbd> håll för att stänga av · <kbd>M</kbd> ljud · <kbd>L</kbd> språk · <kbd>Esc</kbd> paus',
+    start: 'Gå in i skogen',
+    hintKeys: 'Klicka i spelet för att styra med musen. Piltangenter och musdrag fungerar också.',
+    hintTouch: 'Vänster tumme går, höger tumme tittar. Knapparna till höger: håll E, lampa och smyg.',
+    langShort: 'EN', langName: 'In English', langKey: 'In English (L)', langSwitch: 'Play in English',
+    sound: 'Ljud av eller på', soundKey: 'Ljud av/på (M)',
+    tbHold: 'HÅLL<br>E', tbLight: 'LAMPA', tbSneak: 'SMYG',
+    paused: 'PAUS', pausedSub: 'Signalen väntar.', resume: 'Fortsätt',
+    overKicker: 'ANSLUTNINGEN BRÖTS', overTitle: 'SIGNALEN TYSTNADE', overLead: 'Det hittade dig.', retry: 'Försök igen',
+    overSmall: 'Sändarna flyttas varje runda. Tryck R för att börja om.',
+    winKicker: '0 AKTIVA SÄNDARE', winTitle: 'TYSTNAD', playAgain: 'Spela igen', winSmall: 'Nya positioner varje runda.',
+    winLead: 'Alla tre störsändare är avstängda. Skogen andas ut – och det som lyssnade försvinner in i dimman.',
+    promptKeys: '<kbd>E</kbd> håll inne – bryt strömmen', promptTouch: 'Håll in <kbd>E</kbd>-knappen – bryt strömmen',
+    lightOn: 'LAMPA PÅ', lightOff: 'LAMPA AV', still: 'STILLA', sneaking: 'SMYGER', walking: 'GÅR',
+    goal: 'HITTA DE TRE STÖRSÄNDARNA', goalSub: 'Lyssna på signalmätaren. Snabbare pip = närmare.',
+    shut: (n, of) => `STÖRSÄNDARE ${n}/${of} AVSTÄNGD`, shutFirst: 'Smällen hördes. Något rör sig mot ljudet.', shutOne: 'En sändare kvar.',
+    broken: 'SIGNALEN ÄR BRUTEN',
+    overStats: (t, n) => `Tid ${t} · ${n}/3 avstängda`,
+    winStats: (t, h, best) => `Tid ${t} · jagad ${h} ${h === 1 ? 'gång' : 'gånger'} · ${best ? 'bästa ' + best : 'nytt rekord'}`,
+  },
+};
+const LANG = { current: window.__signalLang === 'sv' ? 'sv' : 'en', key: 'signal-lost.lang' };
+function T(key, ...args) { const v = TEXT[LANG.current][key] ?? TEXT.en[key]; return typeof v === 'function' ? v(...args) : v; }
 
 /* ============================== AUDIO =============================== */
 const AUDIO = (() => {
@@ -975,6 +1052,7 @@ const INPUT = (() => {
     if (e.repeat) return;
     if (e.code === 'KeyF') GAME.toggleLight();
     if (e.code === 'KeyM') UI.toggleMute();
+    if (e.code === 'KeyL') GAME.toggleLanguage();
     if (e.code === 'KeyR' && (GAME.state === 'over' || GAME.state === 'win')) GAME.begin();
     if ((e.code === 'Enter') && GAME.state === 'title') GAME.begin();
   });
@@ -1037,7 +1115,18 @@ const UI = (() => {
   let toastT = 0, last = {}, grainT = 0;
   const set = (k, v, fn) => { if (last[k] !== v) { last[k] = v; fn(v); } };
   el.mute.addEventListener('click', () => api.toggleMute());
+  $('btn-lang').addEventListener('click', () => GAME.toggleLanguage());
+  $('btn-lang-start').addEventListener('click', () => GAME.toggleLanguage());
   const api = {
+    // Fyller i all statisk text för det valda språket
+    applyText() {
+      document.documentElement.lang = LANG.current;
+      document.querySelectorAll('[data-t]').forEach((n) => { n.innerHTML = T(n.dataset.t); });
+      document.querySelectorAll('[data-t-title]').forEach((n) => { n.title = T(n.dataset.tTitle); });
+      document.querySelectorAll('[data-t-aria]').forEach((n) => { n.setAttribute('aria-label', T(n.dataset.tAria)); });
+      $('start-hint').textContent = T(INPUT.touchDevice ? 'hintTouch' : 'hintKeys');
+      last = {};
+    },
     show(id, on) { $(id).classList.toggle('hidden', !on); },
     screen(id) { for (const s of ['screen-start', 'screen-pause', 'screen-over', 'screen-win']) this.show(s, s === id); },
     toast(text, sub = '', sec = 3) { el.toast.innerHTML = text + (sub ? `<small>${sub}</small>` : ''); el.toast.classList.add('show'); toastT = sec; },
@@ -1051,10 +1140,10 @@ const UI = (() => {
       const showP = GAME.state === 'play' && !!GAME.focus;
       set('prompt', showP, (v) => el.prompt.classList.toggle('hidden', !v));
       if (showP) {
-        set('ptext', INPUT.touchDevice, (t) => { el.ptext.innerHTML = t ? 'Håll in <kbd>E</kbd>-knappen – bryt strömmen' : '<kbd>E</kbd> håll inne – bryt strömmen'; });
+        set('ptext', LANG.current, () => { el.ptext.innerHTML = T(INPUT.touchDevice ? 'promptTouch' : 'promptKeys'); });
         el.bar.style.width = (GAME.progress * 100).toFixed(1) + '%';
       }
-      const st = `${FLASH.on ? '<span class="on">LAMPA PÅ</span>' : 'LAMPA AV'} · ${!PLAYER.moving ? 'STILLA' : PLAYER.sneaking ? 'SMYGER' : 'GÅR'}`;
+      const st = `${FLASH.on ? `<span class="on">${T('lightOn')}</span>` : T('lightOff')} · ${T(!PLAYER.moving ? 'still' : PLAYER.sneaking ? 'sneaking' : 'walking')}`;
       set('status', st, (v) => { el.status.innerHTML = v; });
       set('tbF', FLASH.on, (v) => el.tbF.classList.toggle('act', v));
       const pulse = THREAT.state === 'hunt' ? 0.15 * Math.sin(GAME.time * 8) : 0;
@@ -1081,7 +1170,7 @@ const GAME = {
     AUDIO.init(); this.newRound(seed); this.state = 'play';
     UI.screen(null); UI.show('hud', true); UI.show('touch', INPUT.touchDevice); UI.black(false);
     if (!INPUT.touchDevice) INPUT.lock();
-    UI.toast('HITTA DE TRE STÖRSÄNDARNA', 'Lyssna på signalmätaren. Snabbare pip = närmare.', 5);
+    UI.toast(T('goal'), T('goalSub'), 5);
   },
   pause() { if (this.state !== 'play') return; this.state = 'pause'; UI.screen('screen-pause'); },
   resume() { if (this.state !== 'pause') return; this.state = 'play'; UI.screen(null); if (!INPUT.touchDevice) INPUT.lock(); },
@@ -1094,7 +1183,7 @@ const GAME = {
     this.state = 'dying'; this.focus = null; this.holding = false; AUDIO.caught(); PLAYER.shake = 1; FLASH.force = 1.2;
     PLAYER.forward(_v); THREAT.pos.set(PLAYER.pos.x + _v.x * 1.1, 0, PLAYER.pos.z + _v.z * 1.1); THREAT.heading = Math.atan2(-_v.x, -_v.z); THREAT.frozen = true;
     this.after(1.1, () => UI.black(true));
-    this.after(1.9, () => { this.state = 'over'; INPUT.unlock(); document.getElementById('over-stats').textContent = `Tid ${fmt(this.playTime)} · ${this.cut}/3 avstängda`; UI.screen('screen-over'); UI.show('touch', false); });
+    this.after(1.9, () => { this.state = 'over'; INPUT.unlock(); this.endInfo = { over: true, time: fmt(this.playTime), cut: this.cut }; this.fillEndText(); UI.screen('screen-over'); UI.show('touch', false); });
   },
   win() {
     this.state = 'won'; THREAT.state = 'gone'; AUDIO.win();
@@ -1102,7 +1191,7 @@ const GAME = {
       this.state = 'win'; INPUT.unlock();
       let best = 0; try { best = +localStorage.getItem(CONFIG.saveKey) || 0; if (!best || this.playTime < best) { localStorage.setItem(CONFIG.saveKey, String(this.playTime)); } } catch (e) { best = 0; }
       const rec = !best || this.playTime < best;
-      document.getElementById('win-stats').textContent = `Tid ${fmt(this.playTime)} · jagad ${this.hunts} ${this.hunts === 1 ? 'gång' : 'gånger'}${rec ? ' · nytt rekord' : ' · bästa ' + fmt(best)}`;
+      this.endInfo = { over: false, time: fmt(this.playTime), hunts: this.hunts, best: rec ? '' : fmt(best) }; this.fillEndText();
       UI.screen('screen-win'); UI.show('touch', false);
     });
   },
@@ -1145,9 +1234,20 @@ const GAME = {
     AUDIO.shutdown(0);
     THREAT.hear(t.cab, 0.3, 10); // smällen hörs långt
     const left = WORLD.txs.length - this.cut;
-    if (left > 0) UI.toast(`STÖRSÄNDARE ${this.cut}/${WORLD.txs.length} AVSTÄNGD`, this.cut === 1 ? 'Smällen hördes. Något rör sig mot ljudet.' : 'En sändare kvar.', 4);
-    else { UI.toast('SIGNALEN ÄR BRUTEN', '', 3); this.win(); }
+    if (left > 0) UI.toast(T('shut', this.cut, WORLD.txs.length), T(this.cut === 1 ? 'shutFirst' : 'shutOne'), 4);
+    else { UI.toast(T('broken'), '', 3); this.win(); }
   },
+  fillEndText() {
+    const e = this.endInfo; if (!e) return;
+    if (e.over) document.getElementById('over-stats').textContent = T('overStats', e.time, e.cut);
+    else document.getElementById('win-stats').textContent = T('winStats', e.time, e.hunts, e.best);
+  },
+  setLanguage(lang) {
+    LANG.current = lang === 'sv' ? 'sv' : 'en';
+    try { localStorage.setItem(LANG.key, LANG.current); } catch (e) { /* privat läge */ }
+    UI.applyText(); this.fillEndText();
+  },
+  toggleLanguage() { this.setLanguage(LANG.current === 'en' ? 'sv' : 'en'); },
   updateDying(dt) {
     // Kameran dras mot ansiktet i mörkret
     const dx = THREAT.pos.x - PLAYER.pos.x, dz = THREAT.pos.z - PLAYER.pos.z, want = Math.atan2(-dx, -dz);
@@ -1190,11 +1290,11 @@ document.getElementById('btn-start').onclick = () => GAME.begin();
 document.getElementById('btn-resume').onclick = () => GAME.resume();
 document.getElementById('btn-retry').onclick = () => GAME.begin();
 document.getElementById('btn-again').onclick = () => GAME.begin();
+UI.applyText();
 UI.screen('screen-start');
-if (INPUT.touchDevice) document.getElementById('start-hint').textContent = 'Vänster tumme går, höger tumme tittar. Knapparna till höger: håll E, lampa och smyg.';
 document.getElementById('boot').remove();
 loop();
-window.__game = { GAME, WORLD, PLAYER, THREAT, FLASH, METER, INPUT, AUDIO, UI, CONFIG, THREE, camera, renderer, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__game = { TEXT, LANG, GAME, WORLD, PLAYER, THREAT, FLASH, METER, INPUT, AUDIO, UI, CONFIG, THREE, camera, renderer, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 window.__signalBooted = true;
 </script>
 </body>

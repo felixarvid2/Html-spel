@@ -17,6 +17,9 @@ stängsel, teal dimma och en signalmätare med grön oscilloskopkurva.
 
 **Använd hörlurar.** Signalpipet panoreras åt det håll sändaren ligger.
 
+Spelet är på engelska som standard. Svenska väljs med knappen **SV**, länken på startskärmen, tangenten `L` eller
+`?lang=sv` i adressen. Valet sparas i webbläsaren.
+
 ## Starta
 
 - Öppna `index.html` i Chrome, Edge eller Firefox.
@@ -56,6 +59,7 @@ stängsel, teal dimma och en signalmätare med grön oscilloskopkurva.
 | F | Ficklampa av/på |
 | E eller mellanslag (håll) | Stäng av en störsändare |
 | M | Ljud av/på |
+| L | Engelska/svenska |
 | Esc | Paus |
 | R | Börja om efter vinst eller förlust |
 
@@ -75,7 +79,8 @@ En `<script type="module">` delad i avsnitt:
 | PLAYER | Förstapersonsrörelse, kollision, kameragungning, fotsteg och skakning |
 | THREAT | Varelsen: patrullerar, letar, jagar. Har en uppmärksamhetsmätare som fylls av ljud och ljus. |
 | INPUT | Tangentbord, pointer lock, musdrag och pekskärm (joystick, titta, knappar) |
-| UI | HUD, meddelanden, röd fara-vinjett, filmbrus och skärmar |
+| TEXT | All text i spelet i en tabell `TEXT = { en, sv }` som läses med `T(nyckel)`. Statisk text i HTML har `data-t`. |
+| UI | HUD, meddelanden, röd fara-vinjett, filmbrus, skärmar och språkbyte |
 | GAME | Tillstånd (titel, spel, paus, dör, vunnen), signalstyrka, interaktion, avstängning, vinst och förlust |
 | LOOP | `tick(dt)` med klampad delta-tid (max 1/20 s), spelets timers och rendering |
 
@@ -91,11 +96,12 @@ sändarpositioner.
 
 `test/play.js` spelar igenom spelet med Playwright via `window.__game`. Testet kontrollerar:
 
+- att engelska är standard, att svenska går att välja med knappen och `L`, och att valet sparas;
 - styrning, smyg och kollision;
 - ficklampan;
 - att signalen är riktad och att pipet blir snabbare nära;
 - att det går att gå ut från stationen och stänga av alla tre sändare (släpper man E nollställs det);
-- vinstskärmen och att positionerna slumpas om;
+- vinstskärmen (texten på båda språken) och att positionerna slumpas om;
 - varelsen: smyger man i mörker märks man inte, fotsteg hörs, ljus på den ger jakt, i mörker tappar den spåret,
   och den kan ta en.
 

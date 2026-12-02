@@ -20,6 +20,21 @@ const path = require('path');
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
   await page.waitForFunction(() => window.__signalBooted, null, { timeout: 60000 });
 
+  // Språk: engelska som standard, svenska går att välja (knapp och L) och sparas
+  const lang = await page.evaluate(() => {
+    const txt = (sel) => document.querySelector(sel).textContent;
+    const out = { lang: document.documentElement.lang, start: txt('#btn-start'), jam: txt('#tx span') };
+    document.getElementById('btn-lang-start').click();
+    out.svStart = txt('#btn-start'); out.svLang = document.documentElement.lang; out.saved = localStorage.getItem('signal-lost.lang');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+    out.enAgain = txt('#btn-start'); out.btn = txt('#btn-lang');
+    return out;
+  });
+  const langOk = lang.lang === 'en' && lang.start === 'Enter the forest' && lang.jam === 'JAMMERS' && lang.svStart === 'Gå in i skogen' &&
+    lang.svLang === 'sv' && lang.saved === 'sv' && lang.enAgain === 'Enter the forest' && lang.btn === 'SV';
+  if (!langOk) console.error('språk fel:', JSON.stringify(lang));
+  else console.log('språk ok: engelska som standard, svenska som val');
+
   const result = await page.evaluate(() => {
     const L = window.__game, { GAME, WORLD, PLAYER, THREAT, FLASH, INPUT, CONFIG } = L;
     const log = [];
@@ -90,6 +105,9 @@ const path = require('path');
     if (GAME.state !== 'won') fail('not won after three');
     until(() => GAME.state === 'win', 150, 'win screen');
     if (document.getElementById('screen-win').classList.contains('hidden')) fail('win screen hidden');
+    if (document.getElementById('win-title').textContent !== 'SILENCE' || !/^Time \d+:\d\d · hunted 0 times/.test(document.getElementById('win-stats').textContent)) fail('win text not English: ' + document.getElementById('win-stats').textContent);
+    GAME.setLanguage('sv'); const sv = document.getElementById('win-stats').textContent; GAME.setLanguage('en');
+    if (!/^Tid \d+:\d\d · jagad 0 gånger/.test(sv)) fail('win stats not translated: ' + sv);
     log.push('vinst ok');
 
     // --- Nya positioner varje runda ---
@@ -128,6 +146,7 @@ const path = require('path');
     until(() => GAME.state === 'dying', 120, 'caught');
     until(() => GAME.state === 'over', 120, 'game over screen');
     if (document.getElementById('screen-over').classList.contains('hidden')) fail('game over screen hidden');
+    if (document.getElementById('over-title').textContent !== 'THE SIGNAL WENT SILENT') fail('game over text not English');
     log.push('fångad ok');
     GAME.begin(1); if (GAME.state !== 'play' || THREAT.frozen) fail('restart failed');
     return log;
@@ -136,5 +155,5 @@ const path = require('path');
   console.log(result.join('\n'));
   if (errors.length) console.log(errors.join('\n'));
   await browser.close();
-  process.exit(result.some((l) => l.startsWith('FAIL')) || errors.length ? 1 : 0);
+  process.exit(result.some((l) => l.startsWith('FAIL')) || errors.length || !langOk ? 1 : 0);
 })();

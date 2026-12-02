@@ -1,22 +1,66 @@
 # Html-spel
 
-Webbläsarspel som var och ett ryms i en enda HTML-fil. Ingen installation behövs: öppna spelets `index.html`
-i Chrome, Edge eller Firefox.
+En samling webbläsarspel, där varje spel ryms i en enda HTML-fil. Grafik, texturer, ljud och musik skapas i
+koden när spelet startar, så det finns inga bild- eller ljudfiler att ladda ner och inget att installera eller
+bygga. Bibliotek som three.js hämtas från en CDN med fast version.
+
+Spela genom att öppna spelets `index.html` i Chrome, Edge eller Firefox. Spelen fungerar med tangentbord, mus
+och pekskärm. Texten i spelen är på engelska som standard, med svenska som val.
 
 ## Spel
 
-| Spel | Vad det är | Kom igång |
+| Spel | Vad det är | Teknik |
 |---|---|---|
-| [Lyktbäraren](lyktbararen/) | Ett isometriskt 3D-pussel om att tända runpelare på svävande ruiner, med syntetiserat ljud och generativ musik. | Öppna `lyktbararen/index.html` i webbläsaren. |
-| [Signal Lost](signal-lost/) | Skräck och spaning i förstaperson: hitta tre störsändare i en mörk, dimmig skog med ficklampa och signalmätare, utan att väcka det som lyssnar. Använd hörlurar. | Öppna `signal-lost/index.html` i webbläsaren. |
+| [Lyktbäraren](lyktbararen/) (Lanternbearer) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
+| [Signal Lost](signal-lost/) | Skräck och spaning i förstaperson. Hitta tre störsändare i en mörk, dimmig skog med ficklampa och signalmätare, utan att väcka det som lyssnar. Använd hörlurar. | three.js r160, Web Audio |
 
-![Lyktbäraren](lyktbararen/docs/screenshot.jpg)
+### Lyktbäraren
 
-![Signal Lost](signal-lost/docs/screenshot.jpg)
+![Lyktbäraren, bana 1: lyktbäraren vid en runpelare](lyktbararen/docs/screenshot.jpg)
+
+| | |
+|---|---|
+| ![Alla tre pelare tända och portalen öppen](lyktbararen/docs/portal.jpg) | ![Bana 2: ett runblock på en tryckplatta har väckt bron](lyktbararen/docs/bana2.jpg) |
+| Bana 1: alla pelare tända, portalen är öppen | Bana 2: ett block på plattan har väckt bron |
+| ![Bana 3: en svävande sten bär spelaren mellan öarna](lyktbararen/docs/bana3.jpg) | <img src="lyktbararen/docs/mobil.jpg" alt="Lyktbäraren på en mobil" width="200"> |
+| Bana 3: en svävande sten fraktar spelaren | I mobilen styrs spelet med tryck |
+
+Styrning, banornas uppbyggnad och tester finns i [spelets README](lyktbararen/README.md).
+
+### Signal Lost
+
+![Signal Lost: en sändarmast i dimman, reläskåpet och signalmätaren i handen](signal-lost/docs/screenshot.jpg)
+
+Styrning, hur varelsen beter sig och tester finns i [spelets README](signal-lost/README.md).
+
+## Hur ett spel är byggt
+
+- En mapp per spel med `index.html`, en `README.md`, skärmdumpar i `docs/` och ett test i `test/play.js`.
+- Koden i `index.html` är uppdelad i delarna CONFIG, AUDIO, ASSETS, WORLD, PLAYER, INPUT, LOOP och UI.
+- Spellogiken går i `tick(dt)` med begränsat tidssteg, och varje spel har ett felsöknings-API med `step(n)` så
+  att testerna kan spela igenom alla banor utan att vänta i realtid.
+
+## Lägga till ett nytt spel
+
+1. Kopiera [mallen](.claude/skills/single-file-html-game/template.html) till en ny mapp, till exempel
+   `mitt-spel/index.html`.
+2. Följ [skillen för spel i en fil](.claude/skills/single-file-html-game/SKILL.md).
+3. Skriv `test/play.js` som spelar igenom alla banor, och lägg till spelet i tabellen ovan.
+
+## Tester
+
+Testerna använder Playwright och Chromium:
+
+```bash
+node lyktbararen/test/play.js
+node signal-lost/test/play.js
+```
+
+Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
 
 ## Skills för Claude Code
 
 [`.claude/skills/`](.claude/skills/) innehåller skills för den här sortens projekt: hur ett spel i en enda fil
-byggs (med en mall att utgå från), ljud och musik i Web Audio, procedurella texturer, testning med Playwright,
-three.js-fällor och publicering som artifakt. Där finns också skills hämtade från GitHub. Se
+byggs, ljud och musik med Web Audio, procedurella texturer, testning med Playwright, fällor i three.js och
+publicering som Claude-artifakt. Där finns också skills hämtade från GitHub. Se
 [översikten](.claude/skills/README.md) för källor och licenser.

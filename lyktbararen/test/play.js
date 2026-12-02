@@ -19,6 +19,22 @@ const path = require('path');
   await page.goto('file://' + path.resolve(__dirname, '../index.html'));
   await page.waitForFunction(() => window.__lyktBooted, null, { timeout: 60000 });
 
+  // Språk: engelska som standard, svenska går att välja och sparas
+  const lang = await page.evaluate(() => {
+    const h1 = () => document.querySelector('#screen-start h1').textContent;
+    const out = { lang: document.documentElement.lang, h1: h1(), title: document.title };
+    document.getElementById('btn-lang-start').click();
+    out.svH1 = h1(); out.svLevel = document.getElementById('level-name').textContent;
+    out.saved = localStorage.getItem('lyktbararen.lang');
+    window.__lykt.GAME.setLanguage('en');
+    out.enLevel = document.getElementById('level-name').textContent;
+    return out;
+  });
+  const langOk = lang.lang === 'en' && lang.h1 === 'Lanternbearer' && lang.title === 'Lanternbearer' &&
+    lang.svH1 === 'Lyktbäraren' && lang.svLevel.startsWith('Bana 1') && lang.saved === 'sv' && lang.enLevel.startsWith('Level 1');
+  if (!langOk) console.error('språk fel:', JSON.stringify(lang));
+  else console.log('språk ok: engelska som standard, svenska som val');
+
   const result = await page.evaluate(() => {
     const L = window.__lykt, { GAME, WORLD, PLAYER, INPUT, THREE } = L;
     const log = [];
@@ -85,7 +101,9 @@ const path = require('path');
   }).catch((e) => ['FAIL ' + e.message]);
 
   console.log(result.join('\n'));
+  const winTitle = await page.textContent('#win-title');
+  if (winTitle !== 'The light is restored') errors.push('vinsttext fel: ' + winTitle);
   if (errors.length) console.log(errors.join('\n'));
   await browser.close();
-  process.exit(result.some((l) => l.startsWith('FAIL')) || errors.length ? 1 : 0);
+  process.exit(result.some((l) => l.startsWith('FAIL')) || errors.length || !langOk ? 1 : 0);
 })();
