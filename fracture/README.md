@@ -10,6 +10,9 @@ Du styr en energikärna över svävande plattformar i en sprucken dimension. Du 
 guldringar, undviker magentafärgade faror och når portalen i slutet av varje sektor. Det finns fem sektorer, och
 varje ny är snabbare och svårare.
 
+Spelet är på engelska som standard. Svenska väljs med länken på startskärmen, under Inställningar, med tangenten
+**L** eller med `?lang=sv`. Valet sparas i webbläsaren. All text ligger i tabellen `TEXT` (`en` och `sv`).
+
 Hela spelet är en enda HTML-fil, `index.html` (ca 115 kB). Three.js r160 hämtas från jsDelivr via en importmap och
 används bara för WebGL 2-kontexten, render targets och helskärms-quaden. Ljuden syntetiseras med Web Audio. Inga
 andra filer laddas.
@@ -54,6 +57,7 @@ Du har tre sköldar. När den sista går förlorad är rundan slut. Rekordet spa
 | Shift / E | RUSA | Rusning: kort fartökning som svävar och går igenom faror. Kostar 34 energi. |
 | Esc / P | Pausknappen uppe till höger | Paus |
 | M | – | Ljud av/på |
+| L | – | Byt språk (engelska/svenska) |
 | Enter | – | Starta från titelskärmen |
 
 Mus och penna fungerar på pekkontrollerna, eftersom allt bygger på Pointer Events.
@@ -75,20 +79,21 @@ Mus och penna fungerar på pekkontrollerna, eftersom allt bygger på Pointer Eve
 
 ### Inställningar
 
-Ljudeffekter, musik, grafikkvalitet (Auto/Låg/Medel/Hög), styrkänslighet och skärmskak. De sparas i `localStorage`.
+Ljudeffekter, musik, grafikkvalitet (Auto/Låg/Medel/Hög), styrkänslighet, skärmskak och språk. De sparas i
+`localStorage`.
 
 ## Sektorer
 
 Banorna byggs deterministiskt i `LEVEL.build()` av en ordnad lista med bitar per sektor (`CONFIG.sections`). Samma
 sektor ser därför alltid likadan ut och går att lära sig.
 
-| Sektor | Fart | Nytt |
+| Sektor (sv / en) | Fart | Nytt |
 |---|---|---|
-| 1 Brottet | 11 | Skärvor, glapp, taggklot, trappsteg, första ringen |
-| 2 Ringarna | 12,5 | Tunnel av spruckna ringar, svepbalkar, fler ringar |
-| 3 Krossverket | 13,5 | Krossare och rörliga plattformar |
-| 4 Vridtunneln | 14,5 | Vriden tunnel, väktare, smala plattformar, vägval |
-| 5 Kärnan | 15,5 | Allt blandat |
+| 1 Brottet / The Break | 11 | Skärvor, glapp, taggklot, trappsteg, första ringen |
+| 2 Ringarna / The Rings | 12,5 | Tunnel av spruckna ringar, svepbalkar, fler ringar |
+| 3 Krossverket / The Crushworks | 13,5 | Krossare och rörliga plattformar |
+| 4 Vridtunneln / The Twist | 14,5 | Vriden tunnel, väktare, smala plattformar, vägval |
+| 5 Kärnan / The Core | 15,5 | Allt blandat |
 
 Bitar (nycklar i `chunks`):
 
@@ -185,7 +190,7 @@ vid styrning och kromatisk aberration vid skada.
 
 ### Kodens delar
 
-En `<script type="module">` delad i `CONFIG`, `SETTINGS`, `AUDIO`, `LEVEL`, `WORLD`, `PLAYER`, `FX`, `CAM`,
+En `<script type="module">` delad i `CONFIG`, `TEXT`, `SETTINGS`, `AUDIO`, `LEVEL`, `WORLD`, `PLAYER`, `FX`, `CAM`,
 `INPUT`/`TOUCH`/`AUTO`, `RENDER`, `uploadWorld`, `UI`, `GAME` och `LOOP`. Shaderkoden ligger i
 `<script type="x-shader/...">`-taggar. All logik körs i `tick(dt)` med dt begränsad till 1/20 s. Timers räknar
 speltid. Titel- och vinstskärmen visar en tyst demo som spelas av autopiloten.
@@ -201,7 +206,7 @@ node fracture/test/play.js
 Testet spelar med Playwright och SwiftShader och kontrollerar:
 
 - titel, start, insamling, paus och fortsättning, skada från fara, rusning genom fara, fall och återuppståndelse;
-- piltangenter, mellanslag och Esc;
+- piltangenter, mellanslag och Esc, och att engelska är standard och L byter till svenska;
 - en full genomspelning av alla fem sektorerna på autopilot utan fall, med vinstskärm och sparat rekord;
 - game over och omstart, att bilden faktiskt ritas, att shadern kompilerar på alla tre nivåerna och att ljudet
   startar vid klick;

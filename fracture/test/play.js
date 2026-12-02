@@ -92,6 +92,20 @@ async function open(browser, opts) {
     await page.keyboard.press('Escape');
     ok(await page.evaluate(() => window.__game.GAME.state) === 'play', 'Esc fortsätter');
 
+    // language: English by default, L switches to Swedish and the choice is saved
+    const lang = await page.evaluate(() => {
+      const g = window.__game, txt = () => document.getElementById('btn-play').textContent;
+      g.GAME.toTitle(); const en = { lang: document.documentElement.lang, play: txt() };
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+      const sv = { lang: document.documentElement.lang, play: txt(), saved: localStorage.getItem('fracture.lang') };
+      g.GAME.start(); const banner = document.getElementById('banner-t').textContent;
+      g.GAME.setLanguage('en'); const hud = document.getElementById('section-name').textContent;
+      return { en, sv, banner, hud };
+    });
+    ok(lang.en.lang === 'en' && lang.en.play === 'PLAY', 'engelska är standardspråket');
+    ok(lang.sv.lang === 'sv' && lang.sv.play === 'SPELA' && lang.sv.saved === 'sv' && lang.banner === 'BROTTET', 'L byter till svenska och sparar valet');
+    ok(lang.hud.startsWith('SECTOR 1/5'), `HUD följer språkbytet (${lang.hud})`);
+
     // full playthrough on autopilot (hazards off): every gap must be clearable without falling
     const run = await page.evaluate(() => {
       const g = window.__game, { GAME, PLAYER: P, WORLD } = g, res = [];

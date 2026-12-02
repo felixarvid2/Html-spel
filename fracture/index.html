@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -7,6 +7,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>FRACTURE</title>
+<script>
+  // Språk: engelska som standard, svenska som val (?lang=sv, L-tangenten eller valet i inställningarna)
+  window.__fracLang = (function () {
+    var m = /[?&]lang=(en|sv)\b/.exec(location.search), l = m ? m[1] : null;
+    try { l = l || localStorage.getItem('fracture.lang'); } catch (e) { /* privat läge */ }
+    return l === 'sv' ? 'sv' : 'en';
+  })();
+  document.documentElement.lang = window.__fracLang;
+</script>
 <style>
   :root {
     --bg: #05030c; --ink: #eaf6ff; --dim: #9aa6d6;
@@ -132,6 +141,11 @@
   .btn.ghost { border-color: rgba(255,255,255,.3); background: transparent; box-shadow: none; }
   .btn:active { transform: scale(.97); }
   .bestline { margin-top: 10px; color: var(--amber); letter-spacing: 2px; font-size: 14px; }
+  .lang-link { margin-top: 8px; font: inherit; font-size: 14px; color: var(--dim); background: none; border: 0; text-decoration: underline;
+    text-underline-offset: 3px; cursor: pointer; min-height: 44px; padding: 8px 12px; }
+  .lang-link:hover { color: var(--ink); }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 18px; margin-top: 4px; }
+  .foot .bestline { margin-top: 0; } .foot .lang-link { margin-top: 0; }
   .hint-portrait { display: none; margin-top: 10px; font-size: 13px; color: var(--amber); }
   @media (orientation: portrait) and (pointer: coarse) { .hint-portrait { display: block; } }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
@@ -160,131 +174,127 @@
     body.touch .controls, body:not(.touch) .controls { grid-template-columns: 1fr; }
     .set-row { padding: 4px 4px; } .seg button { min-height: 44px; }
     .stats { margin: 6px 0; } .stats div { padding: 5px; }
+    .tag { display: none; }
+    #screen-settings .card { width: min(820px, 100%) !important; }
     .bestline { margin-top: 4px; font-size: 12px; }
   }
   @media (max-width: 520px) { .controls { grid-template-columns: 1fr; } }
+  @media (max-height: 500px) and (min-width: 600px) { .set-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; } }
   #boot { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--dim); letter-spacing: 3px; }
 </style>
 </head>
 <body>
-<div id="boot">LADDAR FRACTURE…</div>
+<div id="boot"></div>
+<script>document.getElementById('boot').textContent = window.__fracLang === 'sv' ? 'LADDAR FRACTURE…' : 'LOADING FRACTURE…';</script>
 
 <div id="hud" class="hidden">
   <div class="hud-tl">
     <div id="score">0</div>
-    <div id="best">REKORD 0</div>
+    <div id="best"></div>
     <div id="shields"><div class="shield"></div><div class="shield"></div><div class="shield"></div></div>
-    <div class="lbl">ENERGI</div>
+    <div class="lbl" data-t="energy"></div>
     <div id="energy"><div id="energy-fill"></div></div>
   </div>
   <div class="hud-tc">
-    <div id="section-name">SEKTOR 1 · BROTTET</div>
+    <div id="section-name"></div>
     <div id="progress"><div id="progress-fill"></div></div>
     <div id="shards"><b>◆</b> 0</div>
   </div>
-  <button id="btn-pause" aria-label="Paus"></button>
+  <button id="btn-pause" data-t-aria="pause"></button>
   <div id="combo"></div>
   <div id="toast"></div>
-  <div id="banner"><div class="k" id="banner-k">SEKTOR 1</div><div class="t" id="banner-t">BROTTET</div><div class="s" id="banner-s"></div></div>
+  <div id="banner"><div class="k" id="banner-k"></div><div class="t" id="banner-t"></div><div class="s" id="banner-s"></div></div>
 </div>
 
 <div id="touch">
   <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
-  <button class="act" id="btn-dash" aria-label="Rusa">RUSA</button>
-  <button class="act" id="btn-jump" aria-label="Hoppa">HOPP</button>
+  <button class="act" id="btn-dash" data-t="dashBtn" data-t-aria="dashBtn"></button>
+  <button class="act" id="btn-jump" data-t="jumpBtn" data-t-aria="jumpBtn"></button>
 </div>
 
 <div id="screen-title" class="screen hidden">
   <div class="card">
     <h1 class="logo">FRACTURE</h1>
-    <div class="tag">RUSA GENOM EN SPRUCKEN DIMENSION</div>
-    <p>Styr energikärnan över svävande plattformar. Samla <b style="color:var(--cyan)">energiskärvor</b>, flyg genom <b style="color:var(--amber)">guldringar</b>
-      och nå <b style="color:var(--violet)">portalen</b> i slutet av varje sektor. Fem sektorer – varje ny är snabbare.</p>
+    <div class="tag" data-t="tagline"></div>
+    <p data-t="intro"></p>
     <div class="legend">
-      <span><i class="dot" style="background:var(--cyan);box-shadow:0 0 8px var(--cyan)"></i>Skärva: poäng + energi</span>
-      <span><i class="dot" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></i>Ring: bonus</span>
-      <span><i class="dot" style="background:var(--magenta);box-shadow:0 0 8px var(--magenta)"></i>Fara: tar en sköld</span>
+      <span><i class="dot" style="background:var(--cyan);box-shadow:0 0 8px var(--cyan)"></i><span data-t="legShard"></span></span>
+      <span><i class="dot" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></i><span data-t="legRing"></span></span>
+      <span><i class="dot" style="background:var(--magenta);box-shadow:0 0 8px var(--magenta)"></i><span data-t="legHaz"></span></span>
     </div>
     <div class="controls">
-      <div class="kb"><h3>TANGENTBORD</h3>
-        <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> styr<br>
-        <kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> öka / bromsa<br>
-        <kbd>Mellanslag</kbd> hoppa (håll för högre)<br>
-        <kbd>Shift</kbd> / <kbd>E</kbd> rusa – genom faror<br>
-        <kbd>Esc</kbd> / <kbd>P</kbd> paus · <kbd>M</kbd> ljud</div>
-      <div class="tc"><h3>PEKSKÄRM</h3>
-        Vänster tumme: <b>styrspak</b> (upp = fart, ned = broms)<br>
-        Höger tumme: <b>HOPP</b> och <b>RUSA</b><br>
-        Styr och hoppa samtidigt.<br>
-        Pausknappen sitter uppe till höger.<br>
-        Rusning kostar energi – skärvor fyller på.</div>
+      <div class="kb" data-t="keysGuide"></div>
+      <div class="tc" data-t="touchGuide"></div>
     </div>
     <div class="row">
-      <button class="btn primary" id="btn-play">SPELA</button>
-      <button class="btn" id="btn-settings">INSTÄLLNINGAR</button>
+      <button class="btn primary" id="btn-play" data-t="play"></button>
+      <button class="btn" id="btn-settings" data-t="settings"></button>
     </div>
-    <div class="bestline" id="title-best">REKORD 0</div>
-    <div class="hint-portrait">Tips: vänd telefonen till liggande läge för bäst överblick.</div>
+    <div class="hint-portrait" data-t="portraitHint"></div>
+    <div class="foot"><div class="bestline" id="title-best"></div><button class="lang-link" id="btn-lang-start" data-t="langSwitch"></button></div>
   </div>
 </div>
 
 <div id="screen-pause" class="screen hidden">
   <div class="card" style="width:min(420px,100%)">
-    <h2>PAUS</h2>
+    <h2 data-t="paused"></h2>
     <div class="row" style="flex-direction:column;align-items:center">
-      <button class="btn primary" id="btn-resume">FORTSÄTT</button>
-      <button class="btn" id="btn-restart">BÖRJA OM</button>
-      <button class="btn" id="btn-pause-settings">INSTÄLLNINGAR</button>
-      <button class="btn ghost" id="btn-quit">MENY</button>
+      <button class="btn primary" id="btn-resume" data-t="resume"></button>
+      <button class="btn" id="btn-restart" data-t="restart"></button>
+      <button class="btn" id="btn-pause-settings" data-t="settings"></button>
+      <button class="btn ghost" id="btn-quit" data-t="menu"></button>
     </div>
   </div>
 </div>
 
 <div id="screen-settings" class="screen hidden">
   <div class="card" style="width:min(520px,100%)">
-    <h2>INSTÄLLNINGAR</h2>
-    <div class="set-row"><label>Ljudeffekter</label><div class="seg" data-set="sound"><button data-v="1">PÅ</button><button data-v="0">AV</button></div></div>
-    <div class="set-row"><label>Musik</label><div class="seg" data-set="music"><button data-v="1">PÅ</button><button data-v="0">AV</button></div></div>
-    <div class="set-row"><label>Grafik</label><div class="seg" data-set="quality"><button data-v="auto">AUTO</button><button data-v="low">LÅG</button><button data-v="med">MEDEL</button><button data-v="high">HÖG</button></div></div>
-    <div class="set-row"><label>Styrkänslighet</label><input type="range" id="set-sens" min="0.6" max="1.6" step="0.05"></div>
-    <div class="set-row"><label>Skärmskak</label><div class="seg" data-set="shake"><button data-v="1">PÅ</button><button data-v="0">AV</button></div></div>
-    <div class="row"><button class="btn primary" id="btn-settings-done">KLAR</button></div>
+    <h2 data-t="settings"></h2>
+    <div class="set-grid">
+    <div class="set-row"><label data-t="setSound"></label><div class="seg" data-set="sound"><button data-v="1" data-t="on"></button><button data-v="0" data-t="off"></button></div></div>
+    <div class="set-row"><label data-t="setMusic"></label><div class="seg" data-set="music"><button data-v="1" data-t="on"></button><button data-v="0" data-t="off"></button></div></div>
+    <div class="set-row"><label data-t="setQuality"></label><div class="seg" data-set="quality"><button data-v="auto" data-t="qAuto"></button><button data-v="low" data-t="qLow"></button><button data-v="med" data-t="qMed"></button><button data-v="high" data-t="qHigh"></button></div></div>
+    <div class="set-row"><label data-t="setSens"></label><input type="range" id="set-sens" min="0.6" max="1.6" step="0.05"></div>
+    <div class="set-row"><label data-t="setShake"></label><div class="seg" data-set="shake"><button data-v="1" data-t="on"></button><button data-v="0" data-t="off"></button></div></div>
+    <div class="set-row"><label data-t="setLang"></label><div class="seg" data-set="lang"><button data-v="en">ENGLISH</button><button data-v="sv">SVENSKA</button></div></div>
+    </div>
+    <div class="row"><button class="btn primary" id="btn-settings-done" data-t="done"></button></div>
   </div>
 </div>
 
 <div id="screen-over" class="screen hidden">
   <div class="card" style="width:min(520px,100%)">
-    <h2 style="color:var(--magenta)">SKÖLDEN BRAST</h2>
-    <div id="over-rec" class="newrec hidden">NYTT REKORD!</div>
+    <h2 style="color:var(--magenta)" data-t="overTitle"></h2>
+    <div id="over-rec" class="newrec hidden" data-t="newRecord"></div>
     <div class="stats">
-      <div><b id="over-score">0</b><small>POÄNG</small></div>
-      <div><b id="over-best">0</b><small>REKORD</small></div>
-      <div><b id="over-sec">1</b><small>SEKTOR</small></div>
-      <div><b id="over-shards">0</b><small>SKÄRVOR</small></div>
+      <div><b id="over-score">0</b><small data-t="score"></small></div>
+      <div><b id="over-best">0</b><small data-t="best"></small></div>
+      <div><b id="over-sec">1</b><small data-t="sector"></small></div>
+      <div><b id="over-shards">0</b><small data-t="shards"></small></div>
     </div>
-    <div class="row"><button class="btn primary" id="btn-over-again">SPELA IGEN</button><button class="btn ghost" id="btn-over-menu">MENY</button></div>
+    <div class="row"><button class="btn primary" id="btn-over-again" data-t="again"></button><button class="btn ghost" id="btn-over-menu" data-t="menu"></button></div>
   </div>
 </div>
 
 <div id="screen-win" class="screen hidden">
   <div class="card" style="width:min(520px,100%)">
-    <h2 style="background:linear-gradient(90deg,var(--cyan),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent">KÄRNAN ÄR NÅDD</h2>
-    <p>Du tog dig genom alla fem sektorerna av den spruckna dimensionen.</p>
-    <div id="win-rec" class="newrec hidden">NYTT REKORD!</div>
+    <h2 style="background:linear-gradient(90deg,var(--cyan),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent" data-t="winTitle"></h2>
+    <p data-t="winText"></p>
+    <div id="win-rec" class="newrec hidden" data-t="newRecord"></div>
     <div class="stats">
-      <div><b id="win-score">0</b><small>POÄNG</small></div>
-      <div><b id="win-best">0</b><small>REKORD</small></div>
-      <div><b id="win-shards">0</b><small>SKÄRVOR</small></div>
-      <div><b id="win-time">0:00</b><small>TID</small></div>
+      <div><b id="win-score">0</b><small data-t="score"></small></div>
+      <div><b id="win-best">0</b><small data-t="best"></small></div>
+      <div><b id="win-shards">0</b><small data-t="shards"></small></div>
+      <div><b id="win-time">0:00</b><small data-t="time"></small></div>
     </div>
-    <div class="row"><button class="btn primary" id="btn-win-again">SPELA IGEN</button><button class="btn ghost" id="btn-win-menu">MENY</button></div>
+    <div class="row"><button class="btn primary" id="btn-win-again" data-t="again"></button><button class="btn ghost" id="btn-win-menu" data-t="menu"></button></div>
   </div>
 </div>
 
 <div id="screen-ctx" class="screen hidden">
-  <div class="card" style="width:min(420px,100%)"><h2>GRAFIKEN TAPPADES</h2>
-    <p>Webbläsaren återställde grafikkortet. Spelet är pausat.</p>
-    <div class="row"><button class="btn primary" onclick="location.reload()">LADDA OM</button></div></div>
+  <div class="card" style="width:min(420px,100%)"><h2 data-t="ctxTitle"></h2>
+    <p data-t="ctxText"></p>
+    <div class="row"><button class="btn primary" onclick="location.reload()" data-t="reload"></button></div></div>
 </div>
 
 <!-- ======================= SHADERS =======================
@@ -998,7 +1008,9 @@ void main() {
   setTimeout(() => {
     if (!window.__fractureBooted) {
       const b = document.getElementById('boot');
-      if (b && !b.dataset.err) b.textContent = 'Kunde inte ladda spelet. Kontrollera internetanslutningen (three.js hämtas från jsDelivr) och ladda om sidan.';
+      if (b && !b.dataset.err) b.textContent = window.__fracLang === 'sv'
+        ? 'Kunde inte ladda spelet. Kontrollera internetanslutningen (three.js hämtas från jsDelivr) och ladda om sidan.'
+        : 'Could not load the game. Check your internet connection (three.js comes from jsDelivr) and reload the page.';
     }
   }, 12000);
 </script>
@@ -1030,19 +1042,19 @@ const CONFIG = {
   },
   // Sections: hand-ordered chunk lists (see LEVEL.chunks). base = forward speed.
   sections: [
-    { name: 'BROTTET', sub: 'Samla skärvor och hoppa över glappen', base: 11, tunnel: 0, twist: 0,
+    { base: 11, tunnel: 0, twist: 0,
       edge: [0.13, 0.9, 1.0], accent: [0.6, 0.35, 1.0], fog: [0.3, 0.1, 0.5],
       chunks: ['run', 'gap', 'run', 'orbs1', 'gap', 'steps', 'gateGap', 'orbs1', 'gap', 'run'] },
-    { name: 'RINGARNA', sub: 'Hoppa genom guldringarna – undvik svepen', base: 12.5, tunnel: 1, twist: 0,
+    { base: 12.5, tunnel: 1, twist: 0,
       edge: [1.0, 0.72, 0.25], accent: [0.55, 0.35, 1.0], fog: [0.4, 0.2, 0.3],
       chunks: ['run', 'gateGap', 'sweep', 'gap', 'gateGap', 'orbs2', 'sweep', 'steps', 'gateGap', 'gap'] },
-    { name: 'KROSSVERKET', sub: 'Byt fil när krossarna slår ned', base: 13.5, tunnel: 0, twist: 0,
+    { base: 13.5, tunnel: 0, twist: 0,
       edge: [0.15, 1.0, 0.75], accent: [1.0, 0.55, 0.2], fog: [0.2, 0.3, 0.3],
       chunks: ['run', 'crush', 'gap', 'mover', 'crush', 'sweep', 'mover', 'gateGap', 'crush2', 'gap'] },
-    { name: 'VRIDTUNNELN', sub: 'Väktarna jagar dig – rusa genom dem', base: 14.5, tunnel: 1, twist: 0.035,
+    { base: 14.5, tunnel: 1, twist: 0.035,
       edge: [0.5, 0.48, 1.0], accent: [0.15, 1.0, 0.8], fog: [0.2, 0.2, 0.5],
       chunks: ['run', 'sentinel', 'narrow', 'gap', 'split', 'sentinel', 'mover', 'narrow', 'gateGap', 'sentinel2'] },
-    { name: 'KÄRNAN', sub: 'Allt på en gång. Håll ut!', base: 15.5, tunnel: 1, twist: -0.02,
+    { base: 15.5, tunnel: 1, twist: -0.02,
       edge: [1.0, 0.85, 0.45], accent: [0.25, 0.9, 1.0], fog: [0.5, 0.3, 0.2],
       chunks: ['run', 'orbs2', 'gateGap', 'crush2', 'sentinel', 'mover', 'sweep', 'split', 'narrow', 'gap', 'sentinel2', 'gateGap', 'crush', 'steps'] },
   ],
@@ -1053,6 +1065,66 @@ const damp = (k, dt) => 1 - Math.exp(-k * dt);
 function mulberry32(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // time until a jump lands at height dy above takeoff (on the way down)
 function tLand(dy) { const g = CONFIG.gravity, v = CONFIG.jumpV, disc = v * v - 2 * g * dy; return disc <= 0 ? 0 : (v + Math.sqrt(disc)) / g; }
+
+/* ============================== TEXT ================================ */
+// All UI text; English is the default, Swedish an option (?lang=sv, L key, settings).
+const TEXT = {
+  en: {
+    tagline: 'RACE THROUGH A FRACTURED DIMENSION',
+    intro: 'Steer the energy core across floating platforms. Collect <b style="color:var(--cyan)">energy shards</b>, fly through <b style="color:var(--amber)">golden rings</b> and reach the <b style="color:var(--violet)">portal</b> at the end of each sector. Five sectors – each one faster.',
+    legShard: 'Shard: points + energy', legRing: 'Ring: bonus', legHaz: 'Hazard: costs a shield',
+    keysGuide: '<h3>KEYBOARD</h3><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> steer<br><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> speed up / brake<br><kbd>Space</kbd> jump (hold for higher)<br><kbd>Shift</kbd> / <kbd>E</kbd> dash – through hazards<br><kbd>Esc</kbd> / <kbd>P</kbd> pause · <kbd>M</kbd> sound · <kbd>L</kbd> language',
+    touchGuide: '<h3>TOUCH</h3>Left thumb: <b>joystick</b> (up = speed, down = brake)<br>Right thumb: <b>JUMP</b> and <b>DASH</b><br>Steer and jump at the same time.<br>The pause button is in the top right.<br>Dashing costs energy – shards refill it.',
+    play: 'PLAY', settings: 'SETTINGS', paused: 'PAUSED', resume: 'RESUME', restart: 'RESTART', menu: 'MENU', done: 'DONE', again: 'PLAY AGAIN', reload: 'RELOAD',
+    portraitHint: 'Tip: turn your phone sideways for the best view.', langSwitch: 'Spela på svenska',
+    setSound: 'Sound effects', setMusic: 'Music', setQuality: 'Graphics', setSens: 'Steering sensitivity', setShake: 'Screen shake', setLang: 'Language',
+    on: 'ON', off: 'OFF', qAuto: 'AUTO', qLow: 'LOW', qMed: 'MEDIUM', qHigh: 'HIGH',
+    overTitle: 'SHIELD SHATTERED', winTitle: 'THE CORE IS REACHED', winText: 'You made it through all five sectors of the fractured dimension.',
+    newRecord: 'NEW RECORD!', score: 'SCORE', best: 'BEST', sector: 'SECTOR', shards: 'SHARDS', time: 'TIME',
+    energy: 'ENERGY', pause: 'Pause', jumpBtn: 'JUMP', dashBtn: 'DASH',
+    ctxTitle: 'GRAPHICS LOST', ctxText: 'The browser reset the graphics device. The game is paused.',
+    noWebgl: 'Your browser does not support WebGL 2, which FRACTURE needs. Try a current Chrome, Edge, Firefox or Safari.',
+    bestLine: (n) => 'BEST ' + n, sectorShort: (i, n) => `SECTOR ${i}/${n}`, sectorK: (i) => 'SECTOR ' + i,
+    chain: (pts, n) => `+${pts}  ×${n} CHAIN`, ring: (p) => `RING +${p}`, clear: (b) => `SECTOR CLEAR +${b}`,
+    fell: 'FELL – SHIELD LOST', hit: 'HIT – SHIELD LOST', noEnergy: 'No energy – collect shards', soundOn: 'Sound on', soundOff: 'Sound off',
+    sections: [
+      { name: 'THE BREAK', sub: 'Collect shards and jump the gaps' },
+      { name: 'THE RINGS', sub: 'Jump through the golden rings – avoid the sweepers' },
+      { name: 'THE CRUSHWORKS', sub: 'Switch lanes when the crushers slam down' },
+      { name: 'THE TWIST', sub: 'The sentinels hunt you – dash through them' },
+      { name: 'THE CORE', sub: 'Everything at once. Hold on!' },
+    ],
+  },
+  sv: {
+    tagline: 'RUSA GENOM EN SPRUCKEN DIMENSION',
+    intro: 'Styr energikärnan över svävande plattformar. Samla <b style="color:var(--cyan)">energiskärvor</b>, flyg genom <b style="color:var(--amber)">guldringar</b> och nå <b style="color:var(--violet)">portalen</b> i slutet av varje sektor. Fem sektorer – varje ny är snabbare.',
+    legShard: 'Skärva: poäng + energi', legRing: 'Ring: bonus', legHaz: 'Fara: tar en sköld',
+    keysGuide: '<h3>TANGENTBORD</h3><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> styr<br><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> öka / bromsa<br><kbd>Mellanslag</kbd> hoppa (håll för högre)<br><kbd>Shift</kbd> / <kbd>E</kbd> rusa – genom faror<br><kbd>Esc</kbd> / <kbd>P</kbd> paus · <kbd>M</kbd> ljud · <kbd>L</kbd> språk',
+    touchGuide: '<h3>PEKSKÄRM</h3>Vänster tumme: <b>styrspak</b> (upp = fart, ned = broms)<br>Höger tumme: <b>HOPP</b> och <b>RUSA</b><br>Styr och hoppa samtidigt.<br>Pausknappen sitter uppe till höger.<br>Rusning kostar energi – skärvor fyller på.',
+    play: 'SPELA', settings: 'INSTÄLLNINGAR', paused: 'PAUS', resume: 'FORTSÄTT', restart: 'BÖRJA OM', menu: 'MENY', done: 'KLAR', again: 'SPELA IGEN', reload: 'LADDA OM',
+    portraitHint: 'Tips: vänd telefonen till liggande läge för bäst överblick.', langSwitch: 'Play in English',
+    setSound: 'Ljudeffekter', setMusic: 'Musik', setQuality: 'Grafik', setSens: 'Styrkänslighet', setShake: 'Skärmskak', setLang: 'Språk',
+    on: 'PÅ', off: 'AV', qAuto: 'AUTO', qLow: 'LÅG', qMed: 'MEDEL', qHigh: 'HÖG',
+    overTitle: 'SKÖLDEN BRAST', winTitle: 'KÄRNAN ÄR NÅDD', winText: 'Du tog dig genom alla fem sektorerna av den spruckna dimensionen.',
+    newRecord: 'NYTT REKORD!', score: 'POÄNG', best: 'REKORD', sector: 'SEKTOR', shards: 'SKÄRVOR', time: 'TID',
+    energy: 'ENERGI', pause: 'Paus', jumpBtn: 'HOPP', dashBtn: 'RUSA',
+    ctxTitle: 'GRAFIKEN TAPPADES', ctxText: 'Webbläsaren återställde grafikkortet. Spelet är pausat.',
+    noWebgl: 'Din webbläsare saknar stöd för WebGL 2, som FRACTURE behöver. Prova en aktuell Chrome, Edge, Firefox eller Safari.',
+    bestLine: (n) => 'REKORD ' + n, sectorShort: (i, n) => `SEKTOR ${i}/${n}`, sectorK: (i) => 'SEKTOR ' + i,
+    chain: (pts, n) => `+${pts}  ×${n} KEDJA`, ring: (p) => `RING +${p}`, clear: (b) => `SEKTOR KLAR +${b}`,
+    fell: 'FÖLL NED – SKÖLD FÖRLORAD', hit: 'TRÄFF – SKÖLD FÖRLORAD', noEnergy: 'Ingen energi – samla skärvor', soundOn: 'Ljud på', soundOff: 'Ljud av',
+    sections: [
+      { name: 'BROTTET', sub: 'Samla skärvor och hoppa över glappen' },
+      { name: 'RINGARNA', sub: 'Hoppa genom guldringarna – undvik svepen' },
+      { name: 'KROSSVERKET', sub: 'Byt fil när krossarna slår ned' },
+      { name: 'VRIDTUNNELN', sub: 'Väktarna jagar dig – rusa genom dem' },
+      { name: 'KÄRNAN', sub: 'Allt på en gång. Håll ut!' },
+    ],
+  },
+};
+const LANG = { current: window.__fracLang === 'sv' ? 'sv' : 'en', key: 'fracture.lang' };
+function T(key, ...args) { const v = TEXT[LANG.current][key] ?? TEXT.en[key]; return typeof v === 'function' ? v(...args) : v; }
+const secText = (i) => TEXT[LANG.current].sections[i];
 
 /* ============================== SETTINGS ============================ */
 const SETTINGS = (() => {
@@ -1375,7 +1447,7 @@ const PLAYER = {
         if (!GAME.god) this.energy -= C.dashCost;
         this.dashT = C.dashTime; this.dashCd = C.dashTime + C.dashCooldown; this.vy = Math.max(this.vy, 0);
         SFX('dash'); CAM.kick(0.15); GAME.flashAberr = 0.6;
-      } else if (GAME.state === 'play') UI.toast('Ingen energi – samla skärvor', true);
+      } else if (GAME.state === 'play') UI.toast(T('noEnergy'), true);
     }
     if (this.dashT > 0) { this.dashT -= dt; this.vy = Math.max(this.vy, 0) * 0.85; if (Math.random() < 0.7) FX.spawn(this.x, this.y, this.z - 0.6, (Math.random() - 0.5), (Math.random() - 0.5), -4, 3, 0.4); }
     else this.vy -= C.gravity * dt;
@@ -1478,7 +1550,8 @@ const INPUT = {
     const MAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', Space: 'jump' };
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' || e.code === 'KeyP') { GAME.togglePause(); e.preventDefault(); return; }
-      if (e.code === 'KeyM') { SETTINGS.set('sound', !SETTINGS.get('sound')); SETTINGS.set('music', SETTINGS.get('sound')); AUDIO.applySettings(); UI.syncSettings(); UI.toast(SETTINGS.get('sound') ? 'Ljud på' : 'Ljud av'); return; }
+      if (e.code === 'KeyM') { SETTINGS.set('sound', !SETTINGS.get('sound')); SETTINGS.set('music', SETTINGS.get('sound')); AUDIO.applySettings(); UI.syncSettings(); UI.toast(SETTINGS.get('sound') ? T('soundOn') : T('soundOff')); return; }
+      if (e.code === 'KeyL' && !e.repeat) { GAME.setLanguage(LANG.current === 'en' ? 'sv' : 'en'); return; }
       const a = MAP[e.code];
       if (a) { if (!e.repeat && a === 'jump') this.jumpQ = true; this.keys.add(a); e.preventDefault(); }
       if (!e.repeat && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE')) { this.dashQ = true; e.preventDefault(); }
@@ -1716,25 +1789,34 @@ const UI = {
   toastT: 0, comboT: 0, bannerT: 0,
   hideBanner() { this.bannerT = 0; this.el('banner').classList.remove('on'); },
   toast(msg, bad = false) { this.hideBanner(); const t = this.el('toast'); t.textContent = msg; t.classList.toggle('bad', bad); t.classList.add('on'); this.toastT = 1.4; },
-  combo(n, pts) { this.hideBanner(); const c = this.el('combo'); c.textContent = n > 1 ? `+${pts}  ×${n} KEDJA` : `+${pts}`; c.classList.add('on'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); this.comboT = 0.9; },
+  combo(n, pts) { this.hideBanner(); const c = this.el('combo'); c.textContent = n > 1 ? T('chain', pts, n) : `+${pts}`; c.classList.add('on'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); this.comboT = 0.9; },
   banner(k, t, s) { this.el('banner-k').textContent = k; this.el('banner-t').textContent = t; this.el('banner-s').textContent = s; this.el('banner').classList.add('on'); this.bannerT = 2.6; },
   update(dt) {
     const P = PLAYER, L = WORLD.L;
     this.set('score', this.fmt(GAME.score));
-    this.set('best', 'REKORD ' + this.fmt(Math.max(GAME.best, GAME.score)));
+    this.set('best', T('bestLine', this.fmt(Math.max(GAME.best, GAME.score))));
     const sh = this.el('shields').children;
     for (let i = 0; i < sh.length; i++) { const off = i >= P.shields; if (sh[i]._off !== off) { sh[i]._off = off; sh[i].classList.toggle('off', off); } }
     const e = P.energy / CONFIG.energyMax; if (Math.abs((this._e || 0) - e) > 0.005) { this._e = e; this.el('energy-fill').style.transform = `scaleX(${e})`; }
     const ready = P.energy >= CONFIG.dashCost; if (this._ready !== ready) { this._ready = ready; this.el('energy').classList.toggle('ready', ready); this.el('btn-dash').classList.toggle('empty', !ready); }
     const prog = clamp((P.z - L.startZ) / (L.endZ - L.startZ), 0, 1); if (Math.abs((this._p || 0) - prog) > 0.002) { this._p = prog; this.el('progress-fill').style.width = (prog * 100).toFixed(1) + '%'; }
-    this.set('section-name', `SEKTOR ${WORLD.si + 1}/${CONFIG.sections.length} · ${CONFIG.sections[WORLD.si].name}`);
+    this.set('section-name', `${T('sectorShort', WORLD.si + 1, CONFIG.sections.length)} · ${secText(WORLD.si).name}`);
     if (this._sh !== GAME.sectionShards) { this._sh = GAME.sectionShards; this.el('shards').innerHTML = `<b>◆</b> ${GAME.sectionShards} <small style="color:var(--dim)">/ ${L.totalShards}</small>`; }
     if (this.toastT > 0 && (this.toastT -= dt) <= 0) this.el('toast').classList.remove('on');
     if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.el('combo').classList.remove('on');
     if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.el('banner').classList.remove('on');
   },
+  // fills every static string for the current language
+  applyText() {
+    document.documentElement.lang = LANG.current;
+    document.querySelectorAll('[data-t]').forEach((n) => { n.innerHTML = T(n.dataset.t); });
+    document.querySelectorAll('[data-t-aria]').forEach((n) => n.setAttribute('aria-label', T(n.dataset.tAria)));
+    this.cache = {}; this._sh = -1;
+    this.set('title-best', T('bestLine', this.fmt(BEST.get())));
+    if (WORLD.L) this.update(0);
+  },
   syncSettings() {
-    document.querySelectorAll('.seg').forEach((seg) => { const k = seg.dataset.set, v = SETTINGS.get(k); seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(b.dataset.v) === String(typeof v === 'boolean' ? (v ? 1 : 0) : v))); });
+    document.querySelectorAll('.seg').forEach((seg) => { const k = seg.dataset.set, v = k === 'lang' ? LANG.current : SETTINGS.get(k); seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(b.dataset.v) === String(typeof v === 'boolean' ? (v ? 1 : 0) : v))); });
     this.el('set-sens').value = SETTINGS.get('sens');
   },
   init() {
@@ -1751,11 +1833,14 @@ const UI = {
     this.el('btn-pause').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); GAME.togglePause(); });
     document.querySelectorAll('.seg').forEach((seg) => seg.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return; const k = seg.dataset.set; let v = b.dataset.v;
+      if (k === 'lang') { GAME.setLanguage(v); AUDIO.init(); AUDIO.click(); return; }
       if (k !== 'quality') v = v === '1';
       SETTINGS.set(k, v); this.syncSettings(); AUDIO.init(); AUDIO.applySettings(); AUDIO.click();
       if (k === 'quality') RENDER.setQuality(v);
     }));
     this.el('set-sens').addEventListener('input', (e) => SETTINGS.set('sens', +e.target.value));
+    on('btn-lang-start', () => GAME.setLanguage(LANG.current === 'en' ? 'sv' : 'en'));
+    this.applyText();
     this.syncSettings();
   },
 };
@@ -1780,14 +1865,19 @@ const GAME = {
     this.loadSection(0); PLAYER.reset(true);
     INPUT.reset();
     this.state = 'play'; UI.only(null); UI.show('hud', true); this.setTouch(true);
-    UI.banner('SEKTOR 1', CONFIG.sections[0].name, CONFIG.sections[0].sub);
+    UI.banner(T('sectorK', 1), secText(0).name, secText(0).sub);
     AUDIO.musicStart(); AUDIO.section();
   },
   toTitle() {
     this.state = 'title'; this.autopilot = true; this.god = true; this.timers = []; this.fade = 0;
     this.loadSection(0); PLAYER.reset(true);
     UI.only('screen-title'); UI.show('hud', false); this.setTouch(false);
-    UI.set('title-best', 'REKORD ' + UI.fmt(BEST.get())); AUDIO.musicStop();
+    UI.set('title-best', T('bestLine', UI.fmt(BEST.get()))); AUDIO.musicStop();
+  },
+  setLanguage(lang) {
+    LANG.current = lang === 'sv' ? 'sv' : 'en';
+    try { localStorage.setItem(LANG.key, LANG.current); } catch (e) { /* private mode */ }
+    UI.applyText(); UI.syncSettings();
   },
   setTouch(on) { document.getElementById('touch').classList.toggle('live', on); },
   pause(force) {
@@ -1810,14 +1900,14 @@ const GAME = {
   },
   passGate(g) {
     g.passed = true; this.addScore(CONFIG.pts.gate); PLAYER.energy = Math.min(CONFIG.energyMax, PLAYER.energy + CONFIG.gateEnergy);
-    FX.burst(g.x, g.y, g.z, 2, 10, 7); if (this.state === 'play') { AUDIO.gate(); UI.toast(`RING +${CONFIG.pts.gate}`); }
+    FX.burst(g.x, g.y, g.z, 2, 10, 7); if (this.state === 'play') { AUDIO.gate(); UI.toast(T('ring', CONFIG.pts.gate)); }
   },
   damage(src) {
     const P = PLAYER;
     if (this.god) return;
     P.shields--; P.hits++; P.invuln = CONFIG.invulnHit; P.hurt = 1; this.combo = 0; this.comboT = 0;
     CAM.shake(0.7); this.hitStop = 0.09; this.flashAberr = 1; AUDIO.hit(); FX.burst(P.x, P.y, P.z, 1, 10, 6);
-    UI.toast(src === 'fall' ? 'FÖLL NED – SKÖLD FÖRLORAD' : 'TRÄFF – SKÖLD FÖRLORAD', true);
+    UI.toast(src === 'fall' ? T('fell') : T('hit'), true);
     if (P.shields <= 0) this.gameOver();
   },
   fall() {
@@ -1841,7 +1931,7 @@ const GAME = {
   sectionClear() {
     this.state = 'warp'; AUDIO.warp();
     const P = PLAYER, bonus = CONFIG.pts.section + P.shields * CONFIG.pts.shield;
-    this.addScore(bonus); UI.toast(`SEKTOR KLAR +${UI.fmt(bonus)}`);
+    this.addScore(bonus); UI.toast(T('clear', UI.fmt(bonus)));
     this.warpT = 0;
   },
   nextSection() {
@@ -1850,7 +1940,7 @@ const GAME = {
     this.loadSection(si); PLAYER.shields = Math.min(CONFIG.maxShields, PLAYER.shields + 1);
     PLAYER.invuln = 1;
     this.state = 'play';
-    const S = CONFIG.sections[si]; UI.banner(`SEKTOR ${si + 1}`, S.name, S.sub); AUDIO.section();
+    const S = secText(si); UI.banner(T('sectorK', si + 1), S.name, S.sub); AUDIO.section();
   },
   win() {
     this.state = 'win'; AUDIO.win(); AUDIO.musicStop(); this.setTouch(false); this.fade = 0;
@@ -1950,7 +2040,7 @@ try {
   RENDER.init();
 } catch (err) {
   const b = document.getElementById('boot'); b.dataset.err = '1';
-  b.textContent = 'Din webbläsare saknar stöd för WebGL 2, som FRACTURE behöver. Prova en aktuell Chrome, Edge, Firefox eller Safari.';
+  b.textContent = T('noWebgl');
   throw err;
 }
 INPUT.init(); TOUCH.init(); UI.init();
@@ -1975,7 +2065,7 @@ document.getElementById('boot').remove();
 requestAnimationFrame(frame);
 
 window.__game = {
-  GAME, WORLD, PLAYER, INPUT, TOUCH, RENDER, CAM, AUDIO, UI, LEVEL, CONFIG, FX, SETTINGS, BEST,
+  GAME, WORLD, PLAYER, INPUT, TOUCH, RENDER, CAM, AUDIO, UI, LEVEL, CONFIG, FX, SETTINGS, BEST, TEXT, LANG,
   step(n, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); },
   setLoop(on) { loopOn = on; lastT = performance.now(); },
   renderOnce() { uploadWorld(); RENDER.draw(); },
