@@ -1,9 +1,19 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Lyktbäraren</title>
+<title>Lanternbearer</title>
+<script>
+  // Språk: engelska som standard, svenska som val (?lang=sv eller knappen EN/SV i spelet)
+  window.__lyktLang = (function () {
+    var m = /[?&]lang=(en|sv)\b/.exec(location.search), l = m ? m[1] : null;
+    try { l = l || localStorage.getItem('lyktbararen.lang'); } catch (e) { /* privat läge */ }
+    return l === 'sv' ? 'sv' : 'en';
+  })();
+  document.documentElement.lang = window.__lyktLang;
+  if (window.__lyktLang === 'sv') document.title = 'Lyktbäraren';
+</script>
 <style>
   :root {
     --deep: #06171d;
@@ -39,6 +49,9 @@
   .icon-btn:hover { border-color: var(--cyan); }
 
   #prompt { position: fixed; left: 0; top: 0; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--panel); border: 1px solid rgba(255, 180, 90, 0.55); color: var(--amber-hot); font-size: 14px; cursor: pointer; box-shadow: 0 0 18px rgba(255, 160, 60, 0.25); animation: bob 1.6s ease-in-out infinite; min-height: 44px; }
+  .lang-btn { font-size: 13px; letter-spacing: 0.06em; }
+  .lang-link { margin-top: 14px; font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; padding: 8px 12px; }
+  .lang-link:hover { color: var(--text); }
   #prompt .key { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 180, 90, 0.18); border: 1px solid var(--amber); font-size: 13px; }
   @keyframes bob { 50% { margin-top: -5px; } }
 
@@ -75,52 +88,56 @@
 <div id="app"></div>
 
 <div id="hud" class="hidden">
-  <div id="hud-title"><div class="game">Lyktbäraren</div><div id="level-name"></div></div>
-  <div id="hud-runes" aria-label="Tända runpelare"><div id="rune-icons"></div><div id="rune-count">0/3</div></div>
+  <div id="hud-title"><div class="game" data-t="title">Lanternbearer</div><div id="level-name"></div></div>
+  <div id="hud-runes" data-t-aria="runesLabel"><div id="rune-icons"></div><div id="rune-count">0/3</div></div>
   <div id="hud-buttons">
-    <button class="icon-btn" id="btn-restart" title="Börja om banan (R)" aria-label="Börja om banan">↺</button>
-    <button class="icon-btn" id="btn-music" title="Musik av/på (N)" aria-label="Musik av eller på">♫</button>
-    <button class="icon-btn" id="btn-mute" title="Ljud av/på (M)" aria-label="Ljud av eller på">♪</button>
+    <button class="icon-btn" id="btn-restart" data-t-title="restartKey" data-t-aria="restart">↺</button>
+    <button class="icon-btn" id="btn-music" data-t-title="musicKey" data-t-aria="music">♫</button>
+    <button class="icon-btn" id="btn-mute" data-t-title="soundKey" data-t-aria="sound">♪</button>
+    <button class="icon-btn lang-btn" id="btn-lang" data-t="langShort" data-t-title="langKey" data-t-aria="langName">SV</button>
   </div>
   <div id="hint"></div>
 </div>
-<div id="prompt" class="hidden"><span class="key" id="prompt-key">E</span><span id="prompt-text">Tänd</span></div>
+<div id="prompt" class="hidden"><span class="key" id="prompt-key">E</span><span id="prompt-text"></span></div>
 <div id="toast"></div>
 
 <div id="screen-start" class="screen hidden">
   <div class="card">
-    <div class="sub">Ett ljus bland ruinerna</div>
-    <h1>Lyktbäraren</h1>
-    <p>De svävande ruinerna har slocknat. Bär din lykta över broarna, tänd de uråldriga runpelarna och väck portalen som leder vidare.</p>
-    <button class="btn" id="btn-start">Börja</button>
-    <button class="btn secondary hidden" id="btn-continue">Fortsätt</button>
-    <div class="controls">
-      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / pilar: gå &nbsp;·&nbsp; klick: gå hit<br>
-      <kbd>E</kbd> / <kbd>Space</kbd>: tänd pelare, skjut block &nbsp;·&nbsp; <kbd>R</kbd>: börja om &nbsp;·&nbsp; <kbd>M</kbd>: ljud &nbsp;·&nbsp; <kbd>N</kbd>: musik
-    </div>
+    <div class="sub" data-t="tagline"></div>
+    <h1 data-t="title"></h1>
+    <p data-t="intro"></p>
+    <button class="btn" id="btn-start" data-t="start"></button>
+    <button class="btn secondary hidden" id="btn-continue"></button>
+    <div class="controls" data-t="controls"></div>
+    <button class="lang-link" id="btn-lang-start" data-t="langSwitch"></button>
   </div>
 </div>
 
 <div id="screen-win" class="screen hidden">
   <div class="card">
-    <div class="sub" id="win-sub">Bana klarad</div>
-    <h2 id="win-title">Portalen bär dig vidare</h2>
+    <div class="sub" id="win-sub"></div>
+    <h2 id="win-title"></h2>
     <div class="stats" id="win-stats"></div>
-    <button class="btn" id="btn-next">Nästa bana</button>
+    <button class="btn" id="btn-next"></button>
   </div>
 </div>
 
 <div id="fade"></div>
-<div id="loading">Laddar Lyktbäraren…</div>
+<div id="loading"></div>
 
 <script>
-  // Visas om Three.js inte kan laddas (t.ex. utan internet).
-  setTimeout(function () {
-    if (!window.__lyktBooted) {
-      document.getElementById('loading').textContent =
-        'Kunde inte ladda Three.js från nätet. Kontrollera internetanslutningen och ladda om sidan.';
-    }
-  }, 12000);
+  (function () {
+    var sv = window.__lyktLang === 'sv', el = document.getElementById('loading');
+    el.textContent = sv ? 'Laddar Lyktbäraren…' : 'Loading Lanternbearer…';
+    // Visas om Three.js inte kan laddas (t.ex. utan internet).
+    setTimeout(function () {
+      if (!window.__lyktBooted) {
+        el.textContent = sv
+          ? 'Kunde inte ladda Three.js från nätet. Kontrollera internetanslutningen och ladda om sidan.'
+          : 'Could not load Three.js from the network. Check your internet connection and reload the page.';
+      }
+    }, 12000);
+  })();
 </script>
 <script type="importmap">
 {
@@ -160,9 +177,6 @@ const CONFIG = {
   saveKey: 'lyktbararen.level',
   levels: [
     {
-      name: 'Mossbron',
-      hint: 'Tänd de tre runpelarna med lyktan',
-      sub: 'Gå fram till en pelare och tryck E, eller klicka på den.',
       map: [
         '....................',
         '..#####......####...',
@@ -185,9 +199,6 @@ const CONFIG = {
       moving: [],
     },
     {
-      name: 'Den sovande bron',
-      hint: 'En tryckplatta väcker bron',
-      sub: 'Men bara så länge något tungt vilar på den. Skjut stenblocket.',
       map: [
         '......................',
         '..#####........#####..',
@@ -207,9 +218,6 @@ const CONFIG = {
       moving: [],
     },
     {
-      name: 'Den svävande stenen',
-      hint: 'Den svävande stenen bär dig över avgrunden',
-      sub: 'Vänta på den vid kanten och kliv på.',
       map: [
         '..........................',
         '..####...............####.',
@@ -232,6 +240,74 @@ const CONFIG = {
   ],
 };
 
+
+/* =====================================================================
+   TEXT  –  all text i spelet; engelska är standard, svenska ett val
+   ===================================================================== */
+const TEXT = {
+  en: {
+    title: 'Lanternbearer', tagline: 'A light among the ruins',
+    intro: 'The floating ruins have gone dark. Carry your lantern across the bridges, light the ancient rune pillars and wake the portal that leads onward.',
+    start: 'Start', continueAt: (n) => `Continue (level ${n})`,
+    controls: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows: walk &nbsp;·&nbsp; click: walk there<br>' +
+      '<kbd>E</kbd> / <kbd>Space</kbd>: light pillar, push block &nbsp;·&nbsp; <kbd>R</kbd>: restart<br>' +
+      '<kbd>M</kbd>: sound &nbsp;·&nbsp; <kbd>N</kbd>: music &nbsp;·&nbsp; <kbd>L</kbd>: language',
+    hintKeys: '<b>WASD</b>/arrows: walk · <b>click</b>: go there · <b>E</b>/<b>Space</b>: light/push · <b>R</b>: restart · <b>M</b>: sound · <b>N</b>: music · <b>L</b>: language',
+    hintTouch: '<b>Tap</b> to walk · <b>tap a pillar</b> to light it · <b>↺</b> restart',
+    runesLabel: 'Lit rune pillars', restart: 'Restart level', restartKey: 'Restart level (R)',
+    music: 'Music on or off', musicKey: 'Music on/off (N)', sound: 'Sound on or off', soundKey: 'Sound on/off (M)',
+    langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)', langSwitch: 'Spela på svenska',
+    level: (n, name) => `Level ${n} · ${name}`,
+    restarting: 'Restarting level',
+    pillarLit: 'The rune pillar burns', left: (n) => `${n} left to light`,
+    portalAwake: 'The portal has awoken', portalSub: 'Walk into the light to continue',
+    bridgeRises: 'A bridge rises from the mist',
+    lightPillar: 'Light the rune pillar', pushBlock: 'Push the block',
+    levelDone: (n) => `Level ${n} complete`, allDone: 'All levels complete',
+    winTitle: 'The portal carries you onward', winLast: 'The light is restored',
+    stats: (time, steps, pillars) => `Time ${time} · ${steps} steps · ${pillars} rune pillars lit`,
+    nextLevel: 'Next level', playAgain: 'Play again',
+    levels: [
+      { name: 'Moss Bridge', hint: 'Light the three rune pillars with your lantern', sub: 'Walk up to a pillar and press E, or click it.' },
+      { name: 'The Sleeping Bridge', hint: 'A pressure plate wakes the bridge', sub: 'But only while something heavy rests on it. Push the stone block.' },
+      { name: 'The Floating Stone', hint: 'The floating stone carries you across the abyss', sub: 'Wait for it at the edge and step on.' },
+    ],
+  },
+  sv: {
+    title: 'Lyktbäraren', tagline: 'Ett ljus bland ruinerna',
+    intro: 'De svävande ruinerna har slocknat. Bär din lykta över broarna, tänd de uråldriga runpelarna och väck portalen som leder vidare.',
+    start: 'Börja', continueAt: (n) => `Fortsätt (bana ${n})`,
+    controls: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / pilar: gå &nbsp;·&nbsp; klick: gå hit<br>' +
+      '<kbd>E</kbd> / <kbd>Space</kbd>: tänd pelare, skjut block &nbsp;·&nbsp; <kbd>R</kbd>: börja om<br>' +
+      '<kbd>M</kbd>: ljud &nbsp;·&nbsp; <kbd>N</kbd>: musik &nbsp;·&nbsp; <kbd>L</kbd>: språk',
+    hintKeys: '<b>WASD</b>/pilar: gå · <b>klick</b>: gå hit · <b>E</b>/<b>Space</b>: tänd/skjut · <b>R</b>: börja om · <b>M</b>: ljud · <b>N</b>: musik · <b>L</b>: språk',
+    hintTouch: '<b>Tryck</b> för att gå · <b>tryck på en pelare</b> för att tända den · <b>↺</b> börja om',
+    runesLabel: 'Tända runpelare', restart: 'Börja om banan', restartKey: 'Börja om banan (R)',
+    music: 'Musik av eller på', musicKey: 'Musik av/på (N)', sound: 'Ljud av eller på', soundKey: 'Ljud av/på (M)',
+    langShort: 'EN', langName: 'In English', langKey: 'In English (L)', langSwitch: 'Play in English',
+    level: (n, name) => `Bana ${n} · ${name}`,
+    restarting: 'Banan börjar om',
+    pillarLit: 'Runpelaren brinner', left: (n) => `${n} kvar att tända`,
+    portalAwake: 'Portalen har vaknat', portalSub: 'Gå in i ljuset för att fortsätta',
+    bridgeRises: 'En bro reser sig ur dimman',
+    lightPillar: 'Tänd runpelaren', pushBlock: 'Skjut blocket',
+    levelDone: (n) => `Bana ${n} klarad`, allDone: 'Alla banor klarade',
+    winTitle: 'Portalen bär dig vidare', winLast: 'Ljuset är återställt',
+    stats: (time, steps, pillars) => `Tid ${time} · ${steps} steg · ${pillars} runpelare tända`,
+    nextLevel: 'Nästa bana', playAgain: 'Spela igen',
+    levels: [
+      { name: 'Mossbron', hint: 'Tänd de tre runpelarna med lyktan', sub: 'Gå fram till en pelare och tryck E, eller klicka på den.' },
+      { name: 'Den sovande bron', hint: 'En tryckplatta väcker bron', sub: 'Men bara så länge något tungt vilar på den. Skjut stenblocket.' },
+      { name: 'Den svävande stenen', hint: 'Den svävande stenen bär dig över avgrunden', sub: 'Vänta på den vid kanten och kliv på.' },
+    ],
+  },
+};
+const LANG = { current: window.__lyktLang === 'sv' ? 'sv' : 'en', key: 'lyktbararen.lang' };
+function T(key, ...args) {
+  const v = TEXT[LANG.current][key] ?? TEXT.en[key];
+  return typeof v === 'function' ? v(...args) : v;
+}
+const levelText = (i) => TEXT[LANG.current].levels[i];
 /* =====================================================================
    AUDIO  –  allt syntetiseras i realtid med Web Audio API
    ===================================================================== */
@@ -1754,6 +1830,7 @@ const INPUT = (() => {
     if (e.code === 'KeyR' && !e.repeat) GAME.restart();
     if (e.code === 'KeyM' && !e.repeat) UI.toggleMute();
     if (e.code === 'KeyN' && !e.repeat) UI.toggleMusic();
+    if (e.code === 'KeyL' && !e.repeat) GAME.toggleLanguage();
   });
   window.addEventListener('keyup', (e) => { if (MAP[e.code]) keys.delete(MAP[e.code]); });
   window.addEventListener('blur', () => keys.clear());
@@ -1801,9 +1878,18 @@ const UI = (() => {
   const touch = matchMedia('(pointer: coarse)').matches;
   const GLYPHS = ['ᚱ', 'ᚦ', 'ᛉ', 'ᛟ', 'ᚨ'];
   let toastTimer = 0;
-  el.hint.innerHTML = touch
-    ? '<b>Tryck</b> för att gå · <b>tryck på en pelare</b> för att tända den · <b>↺</b> börja om'
-    : '<b>WASD</b>/pilar: gå · <b>klick</b>: gå hit · <b>E</b>/<b>Space</b>: tänd/skjut · <b>R</b>: börja om · <b>M</b>: ljud · <b>N</b>: musik';
+  // Fyller i all statisk text för det valda språket
+  function applyText() {
+    document.documentElement.lang = LANG.current;
+    document.title = T('title');
+    document.querySelectorAll('[data-t]').forEach((n) => { n.innerHTML = T(n.dataset.t); });
+    document.querySelectorAll('[data-t-title]').forEach((n) => { n.title = T(n.dataset.tTitle); });
+    document.querySelectorAll('[data-t-aria]').forEach((n) => { n.setAttribute('aria-label', T(n.dataset.tAria)); });
+    el.hint.innerHTML = touch ? T('hintTouch') : T('hintKeys');
+  }
+  applyText();
+  $('btn-lang').addEventListener('click', () => GAME.toggleLanguage());
+  $('btn-lang-start').addEventListener('click', () => GAME.toggleLanguage());
   el.btnMute.addEventListener('click', () => toggleMute());
   el.btnMusic.addEventListener('click', () => toggleMusic());
   function toggleMusic() { AUDIO.init(); const on = AUDIO.toggleMusic(); el.btnMusic.style.opacity = on ? 1 : 0.45; el.btnMusic.setAttribute('aria-pressed', String(on)); }
@@ -1812,9 +1898,10 @@ const UI = (() => {
   function toggleMute() { AUDIO.init(); const m = AUDIO.toggleMute(); el.btnMute.textContent = m ? '×' : '♪'; el.btnMute.style.opacity = m ? 0.6 : 1; }
 
   return {
-    el, touch, toggleMute, toggleMusic,
-    setLevel(i, total, name) {
-      el.levelName.textContent = `Bana ${i + 1} · ${name}`;
+    el, touch, toggleMute, toggleMusic, applyText,
+    setLevelName(i) { el.levelName.textContent = T('level', i + 1, levelText(i).name); },
+    setLevel(i, total) {
+      this.setLevelName(i);
       el.runeIcons.innerHTML = '';
       for (let k = 0; k < total; k++) {
         const d = document.createElement('div'); d.className = 'rune-icon'; d.textContent = GLYPHS[k % GLYPHS.length]; el.runeIcons.appendChild(d);
@@ -1867,7 +1954,7 @@ const GAME = {
     INPUT.state.path = null; INPUT.state.direct = null; INPUT.state.action = null;
     this.litCount = 0; this.levelTime = 0; this.steps = 0; this.focus = null; this.bridgeShown = false; this.timers = [];
     EMBERS.length = 0;
-    UI.setLevel(i, WORLD.pillars.length, WORLD.level.name);
+    UI.setLevel(i, WORLD.pillars.length);
     AUDIO.setIntensity(0);
     camTarget.copy(PLAYER.pos);
     try { localStorage.setItem(CONFIG.saveKey, String(i)); } catch (e) { /* privat läge */ }
@@ -1878,14 +1965,14 @@ const GAME = {
     this.load(i);
     this.state = 'play';
     UI.fade(false);
-    const L = WORLD.level;
+    const L = levelText(i);
     setTimeout(() => UI.toast(L.hint, L.sub, 5200), 500);
   },
   restart() {
     if (this.state !== 'play') return;
     AUDIO.ui();
     this.load(this.levelIndex);
-    UI.toast('Banan börjar om', '', 1500);
+    UI.toast(T('restarting'), '', 1500);
   },
 
   // ---- Interaktion ----
@@ -1943,7 +2030,7 @@ const GAME = {
       this.after(0.9, () => this.openPortal());
     } else {
       const left = WORLD.pillars.length - this.litCount;
-      UI.toast(`Runpelaren brinner`, `${left} kvar att tända`, 2200);
+      UI.toast(T('pillarLit'), T('left', left), 2200);
     }
   },
   openPortal() {
@@ -1952,7 +2039,7 @@ const GAME = {
     P.opening = true;
     AUDIO.portal();
     AUDIO.setIntensity(1);
-    UI.toast('Portalen har vaknat', 'Gå in i ljuset för att fortsätta', 4000);
+    UI.toast(T('portalAwake'), T('portalSub'), 4000);
     this.focus = { pos: new THREE.Vector3(P.c, 0, P.r), until: this.time + 2.6 };
     PARTICLES.emit(new THREE.Vector3(P.c, 1.4, P.r), { n: 60, color: 0x6ff5d6, speed: 2.2, up: 1, life: 1.6, size: 9, gravity: -0.3 });
   },
@@ -1963,7 +2050,7 @@ const GAME = {
     tiles.forEach((h) => mid.add(new THREE.Vector3(h.c, 0, h.r)));
     mid.divideScalar(tiles.length);
     this.focus = { pos: mid, until: this.time + 1.8 };
-    UI.toast('En bro reser sig ur dimman', '', 2600);
+    UI.toast(T('bridgeRises'), '', 2600);
   },
   push(b, dir) {
     const nc = b.c + dir[0], nr = b.r + dir[1];
@@ -2127,16 +2214,29 @@ const GAME = {
     this.state = 'win';
     const last = this.levelIndex === CONFIG.levels.length - 1;
     const secs = Math.round(this.levelTime);
-    const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-    UI.el.winSub.textContent = last ? 'Alla banor klarade' : `Bana ${this.levelIndex + 1} klarad`;
-    UI.el.winTitle.textContent = last ? 'Ljuset är återställt' : 'Portalen bär dig vidare';
-    UI.el.winStats.textContent = `Tid ${time} · ${this.steps} steg · ${WORLD.pillars.length} runpelare tända`;
-    UI.el.btnNext.textContent = last ? 'Spela igen' : 'Nästa bana';
+    this.winInfo = { last, time: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, steps: this.steps, pillars: WORLD.pillars.length };
+    this.fillWinText();
     UI.show('hud', false);
     UI.show('win', true);
     UI.fade(false);
     if (last) { try { localStorage.removeItem(CONFIG.saveKey); } catch (e) { /* ignorera */ } }
   },
+  fillWinText() {
+    const w = this.winInfo; if (!w) return;
+    UI.el.winSub.textContent = w.last ? T('allDone') : T('levelDone', this.levelIndex + 1);
+    UI.el.winTitle.textContent = w.last ? T('winLast') : T('winTitle');
+    UI.el.winStats.textContent = T('stats', w.time, w.steps, w.pillars);
+    UI.el.btnNext.textContent = w.last ? T('playAgain') : T('nextLevel');
+  },
+  setLanguage(lang) {
+    LANG.current = lang === 'sv' ? 'sv' : 'en';
+    try { localStorage.setItem(LANG.key, LANG.current); } catch (e) { /* privat läge */ }
+    UI.applyText();
+    UI.setLevelName(this.levelIndex);
+    if (this.savedLevel > 0) UI.el.btnContinue.textContent = T('continueAt', this.savedLevel + 1);
+    if (this.state === 'win') this.fillWinText();
+  },
+  toggleLanguage() { AUDIO.ui(); this.setLanguage(LANG.current === 'en' ? 'sv' : 'en'); },
   next() {
     const last = this.levelIndex === CONFIG.levels.length - 1;
     AUDIO.ui();
@@ -2202,8 +2302,8 @@ function updateFeedback(t) {
   focusRing.position.set(o.c, 0.02, o.r);
   focusRing.scale.setScalar(1.15 + Math.sin(t * 4) * 0.08);
   focusRing.material.opacity = 0.45 + Math.sin(t * 4) * 0.2;
-  if (it.kind === 'pillar') UI.prompt(new THREE.Vector3(o.c, 2.9, o.r), 'Tänd runpelaren');
-  else UI.prompt(new THREE.Vector3(o.c, 1.25, o.r), 'Skjut blocket');
+  if (it.kind === 'pillar') UI.prompt(new THREE.Vector3(o.c, 2.9, o.r), T('lightPillar'));
+  else UI.prompt(new THREE.Vector3(o.c, 1.25, o.r), T('pushBlock'));
   GAME.interactTarget = it;
 }
 
@@ -2254,7 +2354,8 @@ saved = THREE.MathUtils.clamp(saved, 0, CONFIG.levels.length - 1);
 GAME.load(saved); // visa banan bakom titelskärmen
 UI.el.btnStart.addEventListener('click', () => GAME.begin(0));
 if (saved > 0) {
-  UI.el.btnContinue.textContent = `Fortsätt (bana ${saved + 1})`;
+  GAME.savedLevel = saved;
+  UI.el.btnContinue.textContent = T('continueAt', saved + 1);
   UI.show('btnContinue', true);
   UI.el.btnContinue.addEventListener('click', () => GAME.begin(saved));
 }
@@ -2265,7 +2366,7 @@ window.__lyktBooted = true;
 loop();
 
 // Litet felsöknings-API för automatiska tester
-window.__lykt = { AUDIO, GAME, WORLD, PLAYER, INPUT, CONFIG, camera, renderer, THREE, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__lykt = { AUDIO, GAME, WORLD, PLAYER, INPUT, CONFIG, TEXT, LANG, camera, renderer, THREE, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 </script>
 </body>
 </html>

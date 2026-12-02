@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Nytt spel</title>
+<title>New game</title>
 <style>
   :root { --bg: #06171d; --ink: #e6f2ee; --accent: #ffb45a; --panel: rgba(6, 24, 30, 0.72); }
   * { box-sizing: border-box; }
@@ -14,13 +14,15 @@
   #hud { position: fixed; inset: 0; pointer-events: none; }
   #score { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); padding: 8px 14px; border-radius: 999px; background: var(--panel); }
   .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(4, 14, 18, 0.8); text-align: center; padding: 16px; }
+  .link { font: inherit; color: var(--ink); opacity: 0.7; background: none; border: 0; text-decoration: underline; cursor: pointer; min-height: 44px; }
   .btn { font: inherit; font-size: 18px; min-height: 48px; padding: 12px 32px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
 </style>
 </head>
 <body>
 <div id="hud" class="hidden"><div id="score">0/3</div></div>
-<div id="screen-start" class="screen"><div><h1>Nytt spel</h1><button class="btn" id="btn-start">Börja</button></div></div>
-<div id="screen-win" class="screen hidden"><div><h2>Klart!</h2><button class="btn" id="btn-again">Spela igen</button></div></div>
+<div id="screen-start" class="screen"><div><h1 data-t="title"></h1><button class="btn" id="btn-start" data-t="start"></button>
+  <p><button class="link" id="btn-lang" data-t="langSwitch"></button></p></div></div>
+<div id="screen-win" class="screen hidden"><div><h2 data-t="won"></h2><button class="btn" id="btn-again" data-t="again"></button></div></div>
 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -31,9 +33,9 @@ import * as THREE from 'three';
 /* ============================== CONFIG ============================== */
 const CONFIG = {
   speed: 3, radius: 0.25, dtMax: 1 / 20, viewSize: 10,
-  saveKey: 'nytt-spel.level',
+  saveKey: 'nytt-spel.level', langKey: 'nytt-spel.lang',
   levels: [
-    { name: 'Första banan', map: [
+    { map: [
       '.......',
       '.#####.',
       '.#S.*#.',
@@ -43,6 +45,26 @@ const CONFIG = {
     ] },
   ],
 };
+
+/* ============================== TEXT ================================ */
+// All UI text. English is the default; Swedish is an option (?lang=sv, the link on the start screen or L).
+const TEXT = {
+  en: { title: 'New game', start: 'Start', won: 'Done!', again: 'Play again', langSwitch: 'Spela på svenska', levels: ['First level'] },
+  sv: { title: 'Nytt spel', start: 'Börja', won: 'Klart!', again: 'Spela igen', langSwitch: 'Play in English', levels: ['Första banan'] },
+};
+const LANG = { current: 'en' };
+try { LANG.current = new URLSearchParams(location.search).get('lang') || localStorage.getItem(CONFIG.langKey) || 'en'; } catch (e) { /* privat läge */ }
+if (!TEXT[LANG.current]) LANG.current = 'en';
+const T = (key) => TEXT[LANG.current][key] ?? TEXT.en[key];
+function applyText() {
+  document.documentElement.lang = LANG.current; document.title = T('title');
+  document.querySelectorAll('[data-t]').forEach((n) => { n.textContent = T(n.dataset.t); });
+}
+function toggleLanguage() {
+  LANG.current = LANG.current === 'en' ? 'sv' : 'en';
+  try { localStorage.setItem(CONFIG.langKey, LANG.current); } catch (e) { /* privat läge */ }
+  applyText();
+}
 
 /* ============================== AUDIO =============================== */
 const AUDIO = (() => {
@@ -108,7 +130,7 @@ scene.add(PLAYER.mesh);
 /* ============================== INPUT =============================== */
 const INPUT = (() => {
   const keys = new Set(), MAP = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
-  addEventListener('keydown', (e) => { if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } if (e.code === 'KeyR') GAME.load(GAME.level); });
+  addEventListener('keydown', (e) => { if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } if (e.code === 'KeyR') GAME.load(GAME.level); if (e.code === 'KeyL' && !e.repeat) toggleLanguage(); });
   addEventListener('keyup', (e) => keys.delete(MAP[e.code]));
   addEventListener('blur', () => keys.clear());
   const RIGHT = new THREE.Vector3(1, 0, -1).normalize(), UP = new THREE.Vector3(-1, 0, -1).normalize();
@@ -173,8 +195,10 @@ let saved = 0; try { saved = +localStorage.getItem(CONFIG.saveKey) || 0; } catch
 GAME.load(Math.min(saved, CONFIG.levels.length - 1));
 document.getElementById('btn-start').onclick = () => GAME.begin(GAME.level);
 document.getElementById('btn-again').onclick = () => GAME.begin(0);
+document.getElementById('btn-lang').onclick = () => toggleLanguage();
+applyText();
 loop();
-window.__game = { GAME, WORLD, PLAYER, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__game = { GAME, WORLD, PLAYER, TEXT, LANG, toggleLanguage, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 </script>
 </body>
 </html>
