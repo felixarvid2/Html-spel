@@ -8,8 +8,11 @@ i Chrome, Edge eller Firefox.
 | Spel | Vad det är | Kom igång |
 |---|---|---|
 | [Lyktbäraren](lyktbararen/) | Ett isometriskt 3D-pussel om att tända runpelare på svävande ruiner, med syntetiserat ljud och generativ musik. | Öppna `lyktbararen/index.html` i webbläsaren. |
+| [FRACTURE](fracture/) | Ett snabbt arkadspel i 3D där hela världen ray-marchas med signed distance functions i en shader. Fem sektorer, pekkontroller för mobil. | Öppna `fracture/index.html` i webbläsaren. |
 
 ![Lyktbäraren](lyktbararen/docs/screenshot.jpg)
+
+![FRACTURE](fracture/docs/screenshot.jpg)
 
 ## Skills för Claude Code
 
