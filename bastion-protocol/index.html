@@ -1,9 +1,18 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bastion Protocol</title>
+<script>
+  // Språk: engelska som standard, svenska som val (?lang=sv, knappen EN/SV eller tangenten L)
+  window.__bastionLang = (function () {
+    var m = /[?&]lang=(en|sv)\b/.exec(location.search), l = m ? m[1] : null;
+    try { l = l || localStorage.getItem('bastion-protocol.lang'); } catch (e) { /* privat läge */ }
+    return l === 'sv' ? 'sv' : 'en';
+  })();
+  document.documentElement.lang = window.__bastionLang;
+</script>
 <style>
   :root { --bg:#040a14; --ink:#dff6ff; --dim:#86a6bd; --cyan:#3ef0ff; --violet:#b08cff; --amber:#ffb347; --red:#ff5470; --green:#5dffa0;
     --panel:rgba(6,16,30,.8); --line:rgba(90,220,255,.24); }
@@ -35,10 +44,10 @@
     justify-content:space-between; align-items:flex-end; gap:10px;
     padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left)); }
   #build { display:flex; gap:8px; }
-  .card { position:relative; width:124px; min-height:66px; padding:8px 10px; text-align:left; border-radius:12px;
+  .card { position:relative; width:134px; min-height:66px; padding:8px 10px; text-align:left; border-radius:12px;
     border:1px solid var(--line); background:var(--panel); cursor:pointer; display:flex; flex-direction:column; gap:2px;
     transition:transform .12s, border-color .12s, box-shadow .12s; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
-  .card .top { display:flex; align-items:center; gap:8px; }
+  .card .top { display:flex; align-items:center; gap:8px; padding-right:16px; }
   .card .gem { width:12px; height:12px; flex:none; transform:rotate(45deg); background:var(--c); box-shadow:0 0 10px var(--c); border-radius:2px; }
   .card .nm { font-weight:700; font-size:14px; white-space:nowrap; }
   .card .cost { font-size:13px; color:var(--cyan); font-variant-numeric:tabular-nums; }
@@ -104,6 +113,8 @@
   .keys { font-size:12px; color:var(--dim); line-height:1.7; margin-top:12px; }
   .keys kbd { border:1px solid var(--line); border-radius:4px; padding:0 5px; color:var(--ink); font:600 11px system-ui; }
   .stats { font-size:15px; color:var(--ink); margin:12px 0; line-height:1.7; font-variant-numeric:tabular-nums; }
+  .lang-link { margin-top:10px; font-size:14px; color:var(--dim); background:none; border:0; text-decoration:underline; text-underline-offset:3px; cursor:pointer; min-height:44px; padding:8px 12px; }
+  .lang-link:hover { color:var(--ink); }
   #loading { position:fixed; inset:0; display:grid; place-items:center; color:var(--dim); text-align:center; padding:24px; }
   @media (max-width:700px) {
     #bottom { flex-direction:column-reverse; align-items:stretch; }
@@ -126,20 +137,21 @@
 <body>
 <div id="hud" class="hidden">
   <div id="top">
-    <div class="chip" title="Energi"><span class="bolt">⚡</span><span class="val" id="energy">0</span></div>
-    <div class="chip" title="Kärnans hälsa"><span class="lbl">Kärna</span><div class="bar"><i id="core-fill"></i></div><span class="val" id="core">20</span></div>
-    <div class="chip" title="Våg"><span class="lbl">Våg</span><span class="val" id="wave">0/10</span></div>
+    <div class="chip" data-t-title="energy"><span class="bolt">⚡</span><span class="val" id="energy">0</span></div>
+    <div class="chip" data-t-title="coreHealth"><span class="lbl" data-t="core"></span><div class="bar"><i id="core-fill"></i></div><span class="val" id="core">20</span></div>
+    <div class="chip" data-t-title="waveLabel"><span class="lbl" data-t="waveLabel"></span><span class="val" id="wave">0/10</span></div>
   </div>
   <div id="sys">
-    <button class="ibtn" id="btn-speed" title="Spelhastighet (F)">1×</button>
-    <button class="ibtn" id="btn-pause" title="Paus (P)">❚❚</button>
-    <button class="ibtn" id="btn-mute" title="Ljud (M)">♪</button>
+    <button class="ibtn" id="btn-speed" data-t-title="speedKey" data-t-aria="speed">1×</button>
+    <button class="ibtn" id="btn-pause" data-t-title="pauseKey" data-t-aria="pause">❚❚</button>
+    <button class="ibtn" id="btn-mute" data-t-title="soundKey" data-t-aria="sound">♪</button>
+    <button class="ibtn" id="btn-lang" data-t="langShort" data-t-title="langKey" data-t-aria="langName">SV</button>
   </div>
   <div id="bottom">
     <div id="build"></div>
     <div id="actions">
-      <button id="btn-emp" title="EMP-puls (E)">EMP<small id="emp-t">redo</small><i></i></button>
-      <button id="btn-wave"><b id="wave-main">Starta våg 1</b><small id="wave-sub">Mellanslag</small></button>
+      <button id="btn-emp" data-t-title="empKey">EMP<small id="emp-t"></small><i></i></button>
+      <button id="btn-wave"><b id="wave-main"></b><small id="wave-sub"></small></button>
     </div>
   </div>
   <div id="panel" class="hidden"></div>
@@ -150,43 +162,48 @@
 </div>
 
 <div id="screen-start" class="screen hidden"><div class="box">
-  <div class="kicker">Försvarsprotokoll aktivt</div>
+  <div class="kicker" data-t="kicker"></div>
   <h1>Bastion Protocol</h1>
-  <p>Vågor av geometriska drönare rör sig längs energibanan mot kärnan. Bygg och uppgradera torn på plattorna och håll kärnan vid liv i tio vågor.</p>
+  <p data-t="intro"></p>
   <div class="legend">
-    <div><b style="color:var(--cyan)">Pulstorn</b>Snabba skott, billigt</div>
-    <div><b style="color:var(--violet)">Bågtorn</b>Kedjeblixt som saktar ner</div>
-    <div><b style="color:var(--amber)">Artilleri</b>Chockvåg, områdesskada</div>
+    <div><b style="color:var(--cyan)" data-t="tower_pulse"></b><span data-t="legend_pulse"></span></div>
+    <div><b style="color:var(--violet)" data-t="tower_tesla"></b><span data-t="legend_tesla"></span></div>
+    <div><b style="color:var(--amber)" data-t="tower_artillery"></b><span data-t="legend_artillery"></span></div>
   </div>
-  <button class="btn" id="btn-start">Starta</button>
-  <div class="keys">Klicka på en platta för att bygga · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> välj torn · <kbd>U</kbd> uppgradera · <kbd>X</kbd> sälj<br>
-    <kbd>WASD</kbd> / högerdra panorerar · scrollhjul zoomar · <kbd>Mellanslag</kbd> nästa våg · <kbd>E</kbd> EMP · <kbd>F</kbd> 2×</div>
+  <button class="btn" id="btn-start" data-t="start"></button>
+  <div class="keys" data-t="keys"></div>
   <p id="best" style="font-size:13px"></p>
+  <button class="lang-link" id="btn-lang-start" data-t="langSwitch"></button>
 </div></div>
 <div id="screen-pause" class="screen hidden"><div class="box">
-  <h2>Pausat</h2>
-  <button class="btn" id="btn-resume">Fortsätt</button><button class="btn alt" id="btn-restart">Börja om</button>
+  <h2 data-t="paused"></h2>
+  <button class="btn" id="btn-resume" data-t="resume"></button><button class="btn alt" id="btn-restart" data-t="restart"></button>
 </div></div>
 <div id="screen-over" class="screen hidden"><div class="box">
-  <div class="kicker" style="color:var(--red)">Kärnan har fallit</div>
-  <h2>Protokollet bröts</h2>
+  <div class="kicker" style="color:var(--red)" data-t="overKicker"></div>
+  <h2 data-t="overTitle"></h2>
   <div class="stats" id="over-stats"></div>
-  <button class="btn" id="btn-again">Spela igen</button>
+  <button class="btn" id="btn-again" data-t="playAgain"></button>
 </div></div>
 <div id="screen-won" class="screen hidden"><div class="box">
-  <div class="kicker">Alla tio vågor avvärjda</div>
-  <h2>Bastionen höll</h2>
+  <div class="kicker" data-t="wonKicker"></div>
+  <h2 data-t="wonTitle"></h2>
   <div class="stats" id="won-stats"></div>
-  <button class="btn" id="btn-endless">Oändligt läge</button><button class="btn alt" id="btn-again2">Spela igen</button>
+  <button class="btn" id="btn-endless" data-t="endless"></button><button class="btn alt" id="btn-again2" data-t="playAgain"></button>
 </div></div>
-<div id="loading">Laddar Bastion Protocol…</div>
+<div id="loading"></div>
 
 <script>
   // Visas om Three.js inte kan laddas (t.ex. utan internet).
-  setTimeout(function () {
-    if (!window.__bastionBooted) document.getElementById('loading').textContent =
-      'Kunde inte ladda Three.js från nätet. Kontrollera internetanslutningen och ladda om sidan.';
-  }, 12000);
+  (function () {
+    var sv = window.__bastionLang === 'sv', el = document.getElementById('loading');
+    el.textContent = sv ? 'Laddar Bastion Protocol…' : 'Loading Bastion Protocol…';
+    setTimeout(function () {
+      if (!window.__bastionBooted) el.textContent = sv
+        ? 'Kunde inte ladda Three.js från nätet. Kontrollera internetanslutningen och ladda om sidan.'
+        : 'Could not load Three.js from the network. Check your internet connection and reload the page.';
+    }, 12000);
+  })();
 </script>
 <script type="importmap">
 { "imports": {
@@ -208,6 +225,80 @@ const lerpAngle = (a, b, t) => { let d = (b - a) % (Math.PI * 2); if (d > Math.P
 const angleDiff = (a, b) => Math.abs(lerpAngle(a, b, 1) - a);
 const easeOutBack = (t) => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ============================== TEXT ================================ */
+// All text i spelet: engelska är standard, svenska ett val.
+const TEXT = {
+  en: {
+    title: 'Bastion Protocol',
+    energy: 'Energy', coreHealth: 'Core integrity', core: 'Core', waveLabel: 'Wave',
+    speed: 'Game speed', speedKey: 'Game speed (F)', pause: 'Pause', pauseKey: 'Pause (P)', sound: 'Sound on or off', soundKey: 'Sound on/off (M)',
+    langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)', langSwitch: 'Spela på svenska',
+    empKey: 'EMP pulse (E)', empReady: 'ready', secs: (n) => `${n} s`,
+    kicker: 'Defence protocol active',
+    intro: 'Waves of geometric drones follow the energy track towards the core. Build and upgrade towers on the pads and keep the core alive for ten waves.',
+    start: 'Start',
+    keys: 'Click a pad to build · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> pick tower · <kbd>U</kbd> upgrade · <kbd>X</kbd> sell<br>' +
+      '<kbd>WASD</kbd> / right-drag pans · scroll wheel zooms · <kbd>Space</kbd> next wave · <kbd>E</kbd> EMP · <kbd>F</kbd> 2× · <kbd>L</kbd> language',
+    best: (n) => `Best result: wave ${n}`,
+    paused: 'Paused', resume: 'Resume', restart: 'Restart',
+    overKicker: 'The core has fallen', overTitle: 'Protocol breached', playAgain: 'Play again',
+    wonKicker: 'All ten waves repelled', wonTitle: 'The bastion held', endless: 'Endless mode',
+    overStats: (w, k, b) => `You held out until wave <b>${w}</b><br>Enemies destroyed: ${k}<br>Best: wave ${b}`,
+    wonStats: (hp, max, k, n) => `Core integrity: ${hp}/${max}<br>Enemies destroyed: ${k}<br>Towers built: ${n}`,
+    tower_pulse: 'Pulse Tower', desc_pulse: 'Rapid shots, single target', legend_pulse: 'Rapid shots, cheap',
+    tower_tesla: 'Arc Tower', desc_tesla: 'Chain lightning, slows', legend_tesla: 'Chain lightning that slows',
+    tower_artillery: 'Artillery', desc_artillery: 'Plasma shell, area damage', legend_artillery: 'Shockwave, area damage',
+    enemy_drone: 'drones', enemy_dart: 'spearheads', enemy_cube: 'heavy cubes', boss: (n) => n > 1 ? `${n} Monoliths` : 'Monolith',
+    waveN: (n) => `Wave ${n}`, startWave: (n) => `Start wave ${n}`, startNext: (n) => `Start wave ${n} ▶`, spaceKey: 'Space',
+    countdown: (s, b) => `in ${s} s · bonus +${b} ⚡`, waveRunning: (n) => `Wave ${n} in progress`, incoming: (n) => `${n} enemies incoming`,
+    lastWave: 'Final wave', remaining: (n) => `${n} enemies left`,
+    tipStart: 'Click a build pad and choose a tower', earlyBonus: (n) => `Early start: +${n} ⚡ bonus energy`,
+    choosePad: (name) => `Choose a pad for the ${name}`, noEnergy: 'Not enough energy',
+    empCharging: (n) => `EMP recharging: ${n} s`, endlessOn: 'Endless mode: the waves only get stronger',
+    close: 'Close', level: (n) => `Level ${n}/3`, dmg: 'Damage', range: 'Range', rate: 'Shots/s', chain: 'Chain',
+    targets: (n) => `${n} targets`, slows: 'Slows', splash: 'Blast radius',
+    aim: (a) => `Target: ${a}`, aim_first: 'First in line', aim_near: 'Nearest', aim_strong: 'Strongest',
+    upgrade: (c) => `Upgrade ⚡${c}`, maxLevel: 'Max level', sell: (n) => `Sell +${n}`,
+  },
+  sv: {
+    title: 'Bastion Protocol',
+    energy: 'Energi', coreHealth: 'Kärnans hälsa', core: 'Kärna', waveLabel: 'Våg',
+    speed: 'Spelhastighet', speedKey: 'Spelhastighet (F)', pause: 'Paus', pauseKey: 'Paus (P)', sound: 'Ljud av eller på', soundKey: 'Ljud av/på (M)',
+    langShort: 'EN', langName: 'In English', langKey: 'In English (L)', langSwitch: 'Play in English',
+    empKey: 'EMP-puls (E)', empReady: 'redo', secs: (n) => `${n} s`,
+    kicker: 'Försvarsprotokoll aktivt',
+    intro: 'Vågor av geometriska drönare rör sig längs energibanan mot kärnan. Bygg och uppgradera torn på plattorna och håll kärnan vid liv i tio vågor.',
+    start: 'Starta',
+    keys: 'Klicka på en platta för att bygga · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> välj torn · <kbd>U</kbd> uppgradera · <kbd>X</kbd> sälj<br>' +
+      '<kbd>WASD</kbd> / högerdra panorerar · scrollhjul zoomar · <kbd>Mellanslag</kbd> nästa våg · <kbd>E</kbd> EMP · <kbd>F</kbd> 2× · <kbd>L</kbd> språk',
+    best: (n) => `Bästa resultat: våg ${n}`,
+    paused: 'Pausat', resume: 'Fortsätt', restart: 'Börja om',
+    overKicker: 'Kärnan har fallit', overTitle: 'Protokollet bröts', playAgain: 'Spela igen',
+    wonKicker: 'Alla tio vågor avvärjda', wonTitle: 'Bastionen höll', endless: 'Oändligt läge',
+    overStats: (w, k, b) => `Du höll ut till våg <b>${w}</b><br>Fiender förstörda: ${k}<br>Bästa: våg ${b}`,
+    wonStats: (hp, max, k, n) => `Kärnans hälsa: ${hp}/${max}<br>Fiender förstörda: ${k}<br>Torn byggda: ${n}`,
+    tower_pulse: 'Pulstorn', desc_pulse: 'Snabba skott, ett mål', legend_pulse: 'Snabba skott, billigt',
+    tower_tesla: 'Bågtorn', desc_tesla: 'Kedjeblixt, saktar ner', legend_tesla: 'Kedjeblixt som saktar ner',
+    tower_artillery: 'Artilleri', desc_artillery: 'Plasmagranat, områdesskada', legend_artillery: 'Chockvåg, områdesskada',
+    enemy_drone: 'drönare', enemy_dart: 'stridsspetsar', enemy_cube: 'tunga kuber', boss: (n) => n > 1 ? `${n} Monoliter` : 'Monolit',
+    waveN: (n) => `Våg ${n}`, startWave: (n) => `Starta våg ${n}`, startNext: (n) => `Starta våg ${n} ▶`, spaceKey: 'Mellanslag',
+    countdown: (s, b) => `om ${s} s · bonus +${b} ⚡`, waveRunning: (n) => `Våg ${n} pågår`, incoming: (n) => `${n} fiender på väg`,
+    lastWave: 'Sista vågen', remaining: (n) => `${n} fiender kvar`,
+    tipStart: 'Klicka på en byggplatta och välj ett torn', earlyBonus: (n) => `Tidig start: +${n} ⚡ bonusenergi`,
+    choosePad: (name) => `Välj en platta för ${name.toLowerCase()}`, noEnergy: 'Inte tillräckligt med energi',
+    empCharging: (n) => `EMP laddas om: ${n} s`, endlessOn: 'Oändligt läge: vågorna blir bara starkare',
+    close: 'Stäng', level: (n) => `Nivå ${n}/3`, dmg: 'Skada', range: 'Räckvidd', rate: 'Skott/s', chain: 'Kedja',
+    targets: (n) => `${n} mål`, slows: 'Saktar ner', splash: 'Sprängradie',
+    aim: (a) => `Mål: ${a}`, aim_first: 'Först i kön', aim_near: 'Närmast', aim_strong: 'Starkast',
+    upgrade: (c) => `Uppgradera ⚡${c}`, maxLevel: 'Max nivå', sell: (n) => `Sälj +${n}`,
+  },
+};
+const LANG = { current: window.__bastionLang === 'sv' ? 'sv' : 'en', key: 'bastion-protocol.lang' };
+function T(key, ...args) {
+  const v = TEXT[LANG.current][key] ?? TEXT.en[key];
+  return typeof v === 'function' ? v(...args) : v;
+}
 
 /* ============================== CONFIG ============================== */
 const CONFIG = {
@@ -240,19 +331,19 @@ const CONFIG = {
     '  ............    ',
   ],
   towers: {
-    pulse: { name: 'Pulstorn', color: 0x3ef0ff, css: '#3ef0ff', key: '1', desc: 'Snabba skott, ett mål',
+    pulse: { color: 0x3ef0ff, css: '#3ef0ff', key: '1',
       levels: [
         { cost: 50, dmg: 8, rate: 0.32, range: 2.6 },
         { cost: 45, dmg: 13, rate: 0.27, range: 2.9 },
         { cost: 85, dmg: 21, rate: 0.22, range: 3.3 },
       ] },
-    tesla: { name: 'Bågtorn', color: 0xa77bff, css: '#b08cff', key: '2', desc: 'Kedjeblixt, saktar ner',
+    tesla: { color: 0xa77bff, css: '#b08cff', key: '2',
       levels: [
         { cost: 80, dmg: 12, rate: 1.1, range: 2.3, chain: 3, slow: 0.45 },
         { cost: 70, dmg: 19, rate: 0.95, range: 2.6, chain: 3, slow: 0.5 },
         { cost: 110, dmg: 30, rate: 0.8, range: 2.9, chain: 4, slow: 0.55 },
       ] },
-    artillery: { name: 'Artilleri', color: 0xff9a2e, css: '#ffb347', key: '3', desc: 'Plasmagranat, områdesskada',
+    artillery: { color: 0xff9a2e, css: '#ffb347', key: '3',
       levels: [
         { cost: 110, dmg: 34, rate: 2.4, range: 3.8, splash: 1.1 },
         { cost: 90, dmg: 56, rate: 2.2, range: 4.2, splash: 1.25 },
@@ -260,10 +351,10 @@ const CONFIG = {
       ] },
   },
   enemies: {
-    drone: { name: 'drönare', hp: 34, speed: 1.5, armor: 0, reward: 5, dmg: 1, color: 0xff9a3a, y: 0.55, bar: 0.42 },
-    dart: { name: 'stridsspetsar', hp: 24, speed: 2.5, armor: 0, reward: 4, dmg: 1, color: 0xff4f7b, y: 0.42, bar: 0.36 },
-    cube: { name: 'tunga kuber', hp: 150, speed: 0.75, armor: 4, reward: 13, dmg: 3, color: 0xffb347, y: 0.4, bar: 0.5 },
-    boss: { name: 'Monolit', hp: 900, speed: 0.5, armor: 7, reward: 80, dmg: 8, color: 0xff3d5e, y: 0.62, bar: 0.85 },
+    drone: { hp: 34, speed: 1.5, armor: 0, reward: 5, dmg: 1, color: 0xff9a3a, y: 0.55, bar: 0.42 },
+    dart: { hp: 24, speed: 2.5, armor: 0, reward: 4, dmg: 1, color: 0xff4f7b, y: 0.42, bar: 0.36 },
+    cube: { hp: 150, speed: 0.75, armor: 4, reward: 13, dmg: 3, color: 0xffb347, y: 0.4, bar: 0.5 },
+    boss: { hp: 900, speed: 0.5, armor: 7, reward: 80, dmg: 8, color: 0xff3d5e, y: 0.62, bar: 0.85 },
   },
   hpScale: (w) => 1.2 * (1 + 0.15 * (w - 1) + 0.018 * (w - 1) ** 2),
   // Varje grupp: [typ, antal, sekunder mellan, start (s efter vågstart)]
@@ -1225,6 +1316,7 @@ const INPUT = (() => {
     else if (e.code === 'KeyF') GAME.toggleSpeed();
     else if (e.code === 'KeyP') GAME.togglePause();
     else if (e.code === 'KeyM') UI.toggleMute();
+    else if (e.code === 'KeyL') UI.toggleLanguage();
     else if (e.code === 'Escape') { if (GAME.selected || GAME.selPad || GAME.armed) GAME.deselect(); else GAME.togglePause(); }
     else if (e.code === 'Equal' || e.code === 'NumpadAdd') CAM.zoom(-250);
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') CAM.zoom(250);
@@ -1242,7 +1334,6 @@ const UI = {
   init() {
     for (const [type, def] of Object.entries(CONFIG.towers)) {
       const b = document.createElement('button'); b.className = 'card'; b.style.setProperty('--c', def.css); b.dataset.type = type;
-      b.innerHTML = `<div class="top"><i class="gem"></i><span class="nm">${def.name}</span></div><span class="cost">⚡ ${def.levels[0].cost}</span><span class="ds">${def.desc}</span><kbd>${def.key}</kbd>`;
       b.onclick = () => { AUDIO.init(); GAME.chooseType(type); };
       b.onpointerenter = (e) => { if (e.pointerType === 'mouse') GAME.preview = type; };
       b.onpointerleave = () => { GAME.preview = null; };
@@ -1253,6 +1344,7 @@ const UI = {
     $('btn-speed').onclick = () => GAME.toggleSpeed();
     $('btn-pause').onclick = () => GAME.togglePause();
     $('btn-mute').onclick = () => this.toggleMute();
+    $('btn-lang').onclick = $('btn-lang-start').onclick = () => this.toggleLanguage();
     $('btn-start').onclick = () => GAME.begin();
     $('btn-resume').onclick = () => GAME.togglePause();
     $('btn-restart').onclick = () => GAME.begin();
@@ -1271,8 +1363,27 @@ const UI = {
     this.sel = new THREE.Mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: 0x9ffcff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.sel.visible = false; scene.add(this.sel);
     let best = 0; try { best = +localStorage.getItem(CONFIG.saveKey) || 0; } catch (_) { best = 0; }
-    GAME.best = best; $('best').textContent = best ? `Bästa resultat: våg ${best}` : '';
+    GAME.best = best; this.applyText();
   },
+  // Fyller i all text för det valda språket
+  applyText() {
+    document.documentElement.lang = LANG.current;
+    document.querySelectorAll('[data-t]').forEach((n) => { n.innerHTML = T(n.dataset.t); });
+    document.querySelectorAll('[data-t-title]').forEach((n) => { n.title = T(n.dataset.tTitle); });
+    document.querySelectorAll('[data-t-aria]').forEach((n) => { n.setAttribute('aria-label', T(n.dataset.tAria)); });
+    for (const [type, b] of Object.entries(this.cards)) {
+      const def = CONFIG.towers[type];
+      b.innerHTML = `<div class="top"><i class="gem"></i><span class="nm">${T('tower_' + type)}</span></div><span class="cost">⚡ ${def.levels[0].cost}</span><span class="ds">${T('desc_' + type)}</span><kbd>${def.key}</kbd>`;
+    }
+    $('best').textContent = GAME.best ? T('best', GAME.best) : '';
+    GAME.fillEndText(); this.panelKey = '';
+  },
+  setLanguage(lang) {
+    LANG.current = lang === 'sv' ? 'sv' : 'en';
+    try { localStorage.setItem(LANG.key, LANG.current); } catch (_) { /* privat läge */ }
+    this.applyText();
+  },
+  toggleLanguage() { AUDIO.click(); this.setLanguage(LANG.current === 'en' ? 'sv' : 'en'); },
   show(id) { ['screen-start', 'screen-pause', 'screen-over', 'screen-won'].forEach((s) => $(s).classList.toggle('hidden', s !== id)); },
   toggleMute() { AUDIO.setMuted(!AUDIO.muted); $('btn-mute').textContent = AUDIO.muted ? '✕' : '♪'; $('btn-mute').classList.toggle('on', AUDIO.muted); },
   toast(msg, bad = false) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('bad', bad); this.toastT = 2.2; },
@@ -1284,19 +1395,19 @@ const UI = {
     this.floaters.push({ d, p: pos.clone(), t: 0 });
   },
   panelHtml(t) {
-    const L = TOWERS.stats(t), N = t.lvl < 2 ? TOWERS.stats(t, t.lvl + 1) : null, def = t.def;
+    const L = TOWERS.stats(t), N = t.lvl < 2 ? TOWERS.stats(t, t.lvl + 1) : null, def = t.def, name = T('tower_' + t.type);
     const row = (k, a, b, fmt = (v) => v) => `<tr><td>${k}</td><td>${fmt(a)}${b !== undefined && b !== a ? ` <span class="up">→ ${fmt(b)}</span>` : ''}</td></tr>`;
     const f1 = (v) => (+v).toFixed(1);
-    let rows = row('Skada', L.dmg, N && N.dmg) + row('Räckvidd', L.range, N && N.range, f1) + row('Skott/s', 1 / L.rate, N && 1 / N.rate, f1);
-    if (t.type === 'tesla') rows += row('Kedja', L.chain, N && N.chain, (v) => v + ' mål') + row('Saktar ner', L.slow, N && N.slow, (v) => Math.round(v * 100) + ' %');
-    if (t.type === 'artillery') rows += row('Sprängradie', L.splash, N && N.splash, (v) => (+v).toFixed(2));
-    const aim = { first: 'Först i kön', near: 'Närmast', strong: 'Starkast' }[t.targeting];
+    let rows = row(T('dmg'), L.dmg, N && N.dmg) + row(T('range'), L.range, N && N.range, f1) + row(T('rate'), 1 / L.rate, N && 1 / N.rate, f1);
+    if (t.type === 'tesla') rows += row(T('chain'), L.chain, N && N.chain, (v) => T('targets', v)) + row(T('slows'), L.slow, N && N.slow, (v) => Math.round(v * 100) + ' %');
+    if (t.type === 'artillery') rows += row(T('splash'), L.splash, N && N.splash, (v) => (+v).toFixed(2));
+    const aim = T('aim_' + t.targeting);
     const refund = Math.round(t.spent * CONFIG.sellRefund);
-    return `<button class="x" data-act="close" aria-label="Stäng">×</button>
-      <h3><i class="gem" style="width:12px;height:12px;transform:rotate(45deg);background:${def.css};box-shadow:0 0 10px ${def.css}"></i>${def.name}</h3>
-      <div class="lv">Nivå ${t.lvl + 1}/3</div><table>${rows}</table>
-      <div class="row"><button class="pbtn aim" data-act="aim">Mål: ${aim}</button><button class="pbtn main" data-act="up" ${!N || GAME.energy < N.cost ? 'disabled' : ''}>${N ? `Uppgradera ⚡${N.cost}` : 'Max nivå'}</button>
-      <button class="pbtn sell" data-act="sell">Sälj +${refund}</button></div>`;
+    return `<button class="x" data-act="close" aria-label="${T('close')}">×</button>
+      <h3><i class="gem" style="width:12px;height:12px;transform:rotate(45deg);background:${def.css};box-shadow:0 0 10px ${def.css}"></i>${name}</h3>
+      <div class="lv">${T('level', t.lvl + 1)}</div><table>${rows}</table>
+      <div class="row"><button class="pbtn aim" data-act="aim">${T('aim', aim)}</button><button class="pbtn main" data-act="up" ${!N || GAME.energy < N.cost ? 'disabled' : ''}>${N ? T('upgrade', N.cost) : T('maxLevel')}</button>
+      <button class="pbtn sell" data-act="sell">${T('sell', refund)}</button></div>`;
   },
   update(dt) {
     const G = GAME;
@@ -1310,16 +1421,16 @@ const UI = {
     $('build').classList.toggle('hint', !!(G.selPad && !G.selPad.tower));
     // vågknapp
     let main, sub, on = false, go = false;
-    if (G.wave === 0) { main = 'Starta våg 1'; sub = 'Mellanslag'; on = go = true; }
-    else if (G.countdown !== null) { main = `Starta våg ${G.wave + 1} ▶`; sub = `om ${Math.ceil(G.countdown)} s · bonus +${Math.round(G.countdown * CONFIG.earlyBonusPerSec)} ⚡`; on = true; }
-    else if (G.queue.length) { main = `Våg ${G.wave} pågår`; sub = `${G.queue.length} fiender på väg`; }
-    else { main = 'Sista vågen'; sub = `${ENEMIES.alive()} fiender kvar`; }
+    if (G.wave === 0) { main = T('startWave', 1); sub = T('spaceKey'); on = go = true; }
+    else if (G.countdown !== null) { main = T('startNext', G.wave + 1); sub = T('countdown', Math.ceil(G.countdown), Math.round(G.countdown * CONFIG.earlyBonusPerSec)); on = true; }
+    else if (G.queue.length) { main = T('waveRunning', G.wave); sub = T('incoming', G.queue.length); }
+    else { main = T('lastWave'); sub = T('remaining', ENEMIES.alive()); }
     if ($('wave-main').textContent !== main) $('wave-main').textContent = main;
     if ($('wave-sub').textContent !== sub) $('wave-sub').textContent = sub;
     $('btn-wave').disabled = !on || G.state !== 'play'; $('btn-wave').classList.toggle('go', go);
     const emp = $('btn-emp'), cd = Math.max(0, G.empCd);
     emp.style.setProperty('--p', (cd / CONFIG.emp.cooldown * 100) + '%'); emp.classList.toggle('ready', cd <= 0);
-    $('emp-t').textContent = cd > 0 ? Math.ceil(cd) + ' s' : 'redo';
+    $('emp-t').textContent = cd > 0 ? T('secs', Math.ceil(cd)) : T('empReady');
     $('btn-speed').textContent = G.speed + '×'; $('btn-speed').classList.toggle('on', G.speed > 1);
     // panel
     const t = G.selected, key = t ? [TOWERS.list.indexOf(t), t.lvl, t.targeting, t.lvl < 2 && G.energy >= TOWERS.stats(t, t.lvl + 1).cost].join() : '';
@@ -1364,7 +1475,7 @@ const GAME = {
   },
   begin() {
     AUDIO.init(); this.reset(); this.state = 'play'; CAM.fit(); UI.show(null); $('hud').classList.remove('hidden');
-    UI.toast('Klicka på en byggplatta och välj ett torn');
+    UI.toast(T('tipStart'));
   },
   addEnergy(n) { this.energy += n; },
   waveDef(w) { return w <= CONFIG.waves.length ? CONFIG.waves[w - 1] : endlessWave(w); },
@@ -1374,7 +1485,7 @@ const GAME = {
     if (!(this.wave === 0 || this.countdown !== null) || !this.moreWaves()) return false;
     const bonus = this.wave > 0 ? Math.round(this.countdown * CONFIG.earlyBonusPerSec) : 0;
     this.startWave();
-    if (bonus > 0) { this.addEnergy(bonus); UI.toast(`Tidig start: +${bonus} ⚡ bonusenergi`); AUDIO.coin(); }
+    if (bonus > 0) { this.addEnergy(bonus); UI.toast(T('earlyBonus', bonus)); AUDIO.coin(); }
     return true;
   },
   startWave() {
@@ -1386,8 +1497,8 @@ const GAME = {
     }
     this.queue.sort((a, b) => a.at - b.at);
     this.addEnergy(CONFIG.waveBonus(this.wave));
-    const desc = Object.entries(counts).map(([t, n]) => t === 'boss' ? (n > 1 ? `${n} Monoliter` : 'Monolit') : `${n} ${CONFIG.enemies[t].name}`).join(' · ');
-    UI.banner(`Våg ${this.wave}`, desc); AUDIO.alarm();
+    const desc = Object.entries(counts).map(([t, n]) => t === 'boss' ? T('boss', n) : `${n} ${T('enemy_' + t)}`).join(' · ');
+    UI.banner(T('waveN', this.wave), desc); AUDIO.alarm();
   },
   update(dt) {
     while (this.queue.length && this.queue[0].at <= this.time) { const q = this.queue.shift(); ENEMIES.spawn(q.type, q.wave); }
@@ -1410,18 +1521,22 @@ const GAME = {
     FX.burst(p, [0.6, 2.6, 3.2], 120, 6, 1.2, 0.3, -4); FX.shards(p, new THREE.Color(0.6, 0.97, 1), 60);
     FX.ring(p.clone().setY(0.3), 0x9ffcff, 0.5, 9, 1.4, 1.2); FX.flash(p, 0x9ffcff, 30); CAM.shake(1);
     MAP.nexus.crystals.visible = false; AUDIO.lose();
-    $('over-stats').innerHTML = `Du höll ut till våg <b>${this.wave}</b><br>Fiender förstörda: ${this.stats.kills}<br>Bästa: våg ${this.best}`;
+    this.fillEndText();
   },
   win() {
     this.state = 'won'; this.saveBest(); this.overT = 1.4; this.deselect(); AUDIO.win();
     for (let i = 0; i < 5; i++) FX.burst(MAP.nexusPos.clone().setY(2 + i * 0.3), [0.6 + i * 0.4, 2.6, 3.2 - i * 0.4], 30, 4, 1.4, 0.25, -2);
-    $('won-stats').innerHTML = `Kärnans hälsa: ${this.hp}/${CONFIG.nexusHp}<br>Fiender förstörda: ${this.stats.kills}<br>Torn byggda: ${this.stats.built}`;
+    this.fillEndText();
   },
-  continueEndless() { this.endless = true; this.state = 'play'; this.countdown = CONFIG.countdown; UI.show(null); UI.toast('Oändligt läge: vågorna blir bara starkare'); },
+  fillEndText() {
+    $('over-stats').innerHTML = T('overStats', this.wave, this.stats.kills, this.best);
+    $('won-stats').innerHTML = T('wonStats', this.hp, CONFIG.nexusHp, this.stats.kills, this.stats.built);
+  },
+  continueEndless() { this.endless = true; this.state = 'play'; this.countdown = CONFIG.countdown; UI.show(null); UI.toast(T('endlessOn')); },
   saveBest() { if (this.wave > this.best) { this.best = this.wave; try { localStorage.setItem(CONFIG.saveKey, String(this.wave)); } catch (_) { /* privat läge */ } } },
   emp() {
     if (this.state !== 'play' || this.paused) return false;
-    if (this.empCd > 0) { AUDIO.error(); UI.toast(`EMP laddas om: ${Math.ceil(this.empCd)} s`, true); return false; }
+    if (this.empCd > 0) { AUDIO.error(); UI.toast(T('empCharging', Math.ceil(this.empCd)), true); return false; }
     this.empCd = CONFIG.emp.cooldown;
     for (const e of ENEMIES.list) { if (!e.alive) continue; e.stunT = CONFIG.emp.stun; ENEMIES.hurt(e, CONFIG.emp.damage); FX.burst(e.pos, [1.5, 2.8, 3], 6, 1.5, 0.4, 0.12); }
     const p = MAP.nexusPos.clone().setY(0.3);
@@ -1446,9 +1561,9 @@ const GAME = {
     if (this.state !== 'play' || this.paused) return;
     if (this.selPad && !this.selPad.tower) { this.build(this.selPad, type); return; }
     this.selected = null; this.armed = this.armed === type ? null : type;
-    if (this.armed) UI.toast(`Välj en platta för ${CONFIG.towers[type].name.toLowerCase()}`);
+    if (this.armed) UI.toast(T('choosePad', T('tower_' + type)));
   },
-  denied(type) { AUDIO.error(); UI.deny(type); UI.toast('Inte tillräckligt med energi', true); },
+  denied(type) { AUDIO.error(); UI.deny(type); UI.toast(T('noEnergy'), true); },
   build(pad, type) {
     if (!pad || pad.tower) return null;
     const cost = CONFIG.towers[type].levels[0].cost;
@@ -1463,7 +1578,7 @@ const GAME = {
     if (!t || this.state !== 'play') return false;
     if (t.lvl >= 2) { AUDIO.error(); return false; }
     const cost = TOWERS.stats(t, t.lvl + 1).cost;
-    if (this.energy < cost) { AUDIO.error(); UI.toast('Inte tillräckligt med energi', true); return false; }
+    if (this.energy < cost) { AUDIO.error(); UI.toast(T('noEnergy'), true); return false; }
     this.energy -= cost; t.spent += cost; t.lvl++; TOWERS.applyLevel(t);
     const c = new THREE.Color(t.def.color);
     FX.ring(t.pos.clone().setY(0.12), t.def.color, 0.3, 1.3, 0.5, 1.2); FX.burst(t.pos.clone().setY(0.6), [c.r * 2.4, c.g * 2.4, c.b * 2.4], 24, 2.5, 0.6, 0.14, 1);
@@ -1504,7 +1619,7 @@ UI.init();
 addEventListener('resize', resize); resize();
 $('loading').remove(); UI.show('screen-start');
 loop();
-window.__game = { GAME, MAP, TOWERS, ENEMIES, FX, CAM, INPUT, UI, CONFIG, THREE, camera, scene,
+window.__game = { GAME, MAP, TOWERS, ENEMIES, FX, CAM, INPUT, UI, CONFIG, TEXT, LANG, THREE, camera, scene,
   step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); }, render() { composer.render(); } };
 window.__bastionBooted = true;
 </script>

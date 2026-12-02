@@ -8,6 +8,8 @@ Hela spelet ligger i en enda HTML-fil, `index.html` (ca 100 kB). Three.js r160 l
 
 Spelet bygger på designdokumentet *Bastion Protocol* och dess konceptbild.
 
+Texten i spelet är på engelska som standard. Svenska väljer du med knappen **SV**, länken *Spela på svenska* på startskärmen, tangenten `L` eller `?lang=sv` i adressen. Valet sparas i webbläsaren.
+
 ## Starta
 
 - **Enklast:** öppna `index.html` i Chrome, Edge eller Firefox.
@@ -19,9 +21,9 @@ Håll kärnan vid liv genom tio vågor. Varje besegrad fiende ger energi, och va
 
 | Torn | Kostnad | Gör |
 |---|---|---|
-| **Pulstorn** (cyan) | 50 | Skjuter snabba energiprojektiler mot ett mål. Svagt mot rustning. |
-| **Bågtorn** (violett) | 80 | Skickar en kedjeblixt som hoppar mellan 3 fiender (4 på nivå 3) och saktar ner dem. |
-| **Artilleri** (bärnsten) | 110 | Skjuter en plasmagranat i en båge. Nedslaget ger en chockvåg med områdesskada. |
+| **Pulstorn** / Pulse Tower (cyan) | 50 | Skjuter snabba energiprojektiler mot ett mål. Svagt mot rustning. |
+| **Bågtorn** / Arc Tower (violett) | 80 | Skickar en kedjeblixt som hoppar mellan 3 fiender (4 på nivå 3) och saktar ner dem. |
+| **Artilleri** / Artillery (bärnsten) | 110 | Skjuter en plasmagranat i en båge. Nedslaget ger en chockvåg med områdesskada. |
 
 Varje torn kan uppgraderas två gånger. Uppgraderingen höjer skada, räckvidd och eldhastighet, och tornet får en ny geometrisk detalj (ring, fenor, dubbelpipa, kristall). Säljer du ett torn får du tillbaka 70 % av det du har betalat. Tornet siktar som standard på fienden som har kommit längst, men du kan byta till den närmaste eller den starkaste.
 
@@ -49,6 +51,7 @@ Spelet sparar ditt bästa resultat (våg) i webbläsaren (localStorage).
 | `F` | 1× / 2× spelhastighet |
 | `P` eller `Esc` | Paus (`Esc` avmarkerar först) |
 | `M` | Ljud av/på |
+| `L` | Byt språk (engelska/svenska) |
 | `WASD` / piltangenter, högerdrag eller vänsterdrag | Panorera |
 | Scrollhjul, `+` / `-`, nyp med två fingrar | Zooma |
 | `H` | Återställ kameran |
@@ -61,6 +64,7 @@ En `<script type="module">` uppdelad i avsnitt:
 
 | Avsnitt | Innehåll |
 |---|---|
+| TEXT | All text i spelet, `en` och `sv`, läses med `T(key)` |
 | CONFIG | Balans: startenergi, kärnans hälsa, torn per nivå, fiender, hälsokurva, vågor och kartan |
 | AUDIO | Syntljud för laser, elchock, utskjutning, explosion, mynt, varning, bygga/uppgradera/sälja, EMP och en låg ambiens |
 | ASSETS | Canvastexturer, delade material (metall, glöd, kristall) och geometrier |
@@ -94,6 +98,7 @@ Banan måste vara en obruten kedja av `=` från `S` till `N`. Vågorna anges som
 `test/play.js` kör spelet i Playwright. Testet kontrollerar följande:
 
 - att raycasting träffar alla plattor;
+- att engelska är standard och att svenska går att välja med `L`, länken och `?lang=sv`;
 - att det går att bygga med riktiga musklick, med byggkorten och med tangenterna;
 - att uppgradering och försäljning fungerar via panelen;
 - att en byggstrategi klarar alla tio vågor (med tidig vågstart);

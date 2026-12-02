@@ -8,7 +8,7 @@ const path = require('path');
 
 const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
-async function open(browser, viewport, mobile, errors) {
+async function open(browser, viewport, mobile, errors, query = '') {
   const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -18,7 +18,7 @@ async function open(browser, viewport, mobile, errors) {
       body: fs.readFileSync(path.join(process.env.THREE_DIR, r.request().url().split('three@0.160.0/')[1])),
     }));
   }
-  await page.goto('file://' + path.resolve(__dirname, '../index.html'));
+  await page.goto('file://' + path.resolve(__dirname, '../index.html') + query);
   await page.waitForFunction(() => window.__bastionBooted, null, { timeout: 60000 });
   return page;
 }
@@ -35,6 +35,18 @@ const padScreen = (page, i) => page.evaluate((i) => {
   const fail = (m) => { throw new Error(m); };
   try {
     const page = await open(browser, { width: 1280, height: 720 }, false, errors);
+    // Språk: engelska som standard, L byter till svenska och tillbaka
+    const txt = () => page.evaluate(() => ({ lang: document.documentElement.lang, start: document.getElementById('btn-start').textContent, wave: document.getElementById('wave-main').textContent }));
+    let lang = await txt();
+    if (lang.lang !== 'en' || lang.start !== 'Start' || lang.wave !== 'Start wave 1') fail('default language is not English ' + JSON.stringify(lang));
+    await page.keyboard.press('KeyL'); await page.evaluate(() => window.__game.step(1)); lang = await txt();
+    if (lang.lang !== 'sv' || lang.start !== 'Starta' || lang.wave !== 'Starta våg 1') fail('L did not switch to Swedish ' + JSON.stringify(lang));
+    await page.click('#btn-lang-start'); lang = await txt();
+    if (lang.lang !== 'en' || lang.start !== 'Start') fail('language link did not switch back ' + JSON.stringify(lang));
+    const sv = await open(browser, { width: 640, height: 360 }, false, errors, '?lang=sv');
+    if (await sv.evaluate(() => document.getElementById('btn-start').textContent) !== 'Starta') fail('?lang=sv did not give Swedish');
+    await sv.close();
+    log.push('engelska som standard, svenska med L, länken och ?lang=sv');
     await page.click('#btn-start');
     if (await page.evaluate(() => window.__game.GAME.state) !== 'play') fail('start button did not start the game');
 
