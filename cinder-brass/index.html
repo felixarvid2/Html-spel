@@ -1,0 +1,1958 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cinder &amp; Brass</title>
+<script>
+  // Språk: engelska som standard, svenska som val (?lang=sv, knappen SV eller L)
+  window.__cbLang = (function () {
+    var m = /[?&]lang=(en|sv)\b/.exec(location.search), l = m ? m[1] : null;
+    try { l = l || localStorage.getItem('cinder-brass.lang'); } catch (e) { /* privat läge */ }
+    return l === 'sv' ? 'sv' : 'en';
+  })();
+  document.documentElement.lang = window.__cbLang;
+  if (window.__cbLang === 'sv') document.title = 'Glöd & Mässing';
+</script>
+<style>
+  :root {
+    --bg: #07090e; --panel: rgba(12, 15, 22, 0.8); --line: rgba(212, 168, 90, 0.35);
+    --brass: #d4a85a; --brass-hot: #ffd98a; --ember: #ff8a3d; --crimson: #ff4b3a; --cyan: #62e0ff;
+    --text: #ece5d7; --muted: #9ea6b1;
+    --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  #app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  button { font-family: inherit; }
+  svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #tl { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); }
+  #tl .game { font-family: var(--serif); font-size: 13px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--brass); text-shadow: 0 0 12px rgba(255, 160, 60, 0.5); }
+  #room-name { font-family: var(--serif); font-size: 20px; margin-top: 3px; text-shadow: 0 1px 6px #000; }
+  #turn-info { font-size: 13px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #tr { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #hp-box { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+  #hp-box .lbl { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+  #hp-pips { display: flex; gap: 5px; }
+  .pip { width: 14px; height: 14px; transform: rotate(45deg); border-radius: 3px; border: 1px solid rgba(98, 224, 255, 0.5); background: rgba(98, 224, 255, 0.08); transition: background 0.3s, box-shadow 0.3s; }
+  .pip.on { background: linear-gradient(135deg, #b8f3ff, #3cc6ee); box-shadow: 0 0 8px rgba(98, 224, 255, 0.7); }
+  .pip.hit { animation: pipHit 0.5s; }
+  @keyframes pipHit { 0%, 100% { transform: rotate(45deg) scale(1); } 40% { transform: rotate(45deg) scale(1.5); background: var(--crimson); } }
+  #sys { display: flex; gap: 6px; pointer-events: auto; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; font-size: 13px; letter-spacing: 0.05em; }
+  .icon-btn:hover { border-color: var(--brass); color: var(--brass-hot); }
+  .icon-btn.off { color: var(--muted); opacity: 0.6; }
+  .icon-btn svg { width: 20px; height: 20px; }
+
+  #bottom { position: absolute; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px; }
+  #hint { font-size: 13px; color: var(--text); background: rgba(10, 13, 19, 0.72); padding: 6px 14px; border-radius: 12px; max-width: min(640px, calc(100vw - 32px)); text-align: center; line-height: 1.35; border: 1px solid rgba(255, 255, 255, 0.06); }
+  #status { display: flex; gap: 8px; }
+  .stat { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; padding: 3px 10px 3px 8px; border-radius: 999px; border: 1px solid rgba(98, 224, 255, 0.45); color: var(--cyan); background: rgba(98, 224, 255, 0.08); display: flex; align-items: center; gap: 6px; }
+  .stat::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+  .stat.used { color: var(--muted); border-color: rgba(158, 166, 177, 0.3); background: transparent; }
+  .stat.used::before { box-shadow: none; background: transparent; border: 1px solid currentColor; }
+  #bar { display: flex; gap: 8px; align-items: stretch; pointer-events: auto; padding: 8px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
+  .ab { position: relative; width: 72px; min-height: 64px; border-radius: 12px; border: 1px solid rgba(212, 168, 90, 0.45); background: linear-gradient(180deg, rgba(212, 168, 90, 0.16), rgba(212, 168, 90, 0.04)); color: var(--brass-hot); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 4px; }
+  .ab .nm { font-size: 11px; line-height: 1.1; color: var(--text); }
+  .ab .key { position: absolute; left: 5px; top: 4px; font-size: 10px; color: var(--muted); }
+  .ab .cd { position: absolute; inset: 0; display: none; place-items: center; border-radius: 12px; background: rgba(5, 7, 10, 0.72); font-size: 22px; color: var(--ember); font-weight: 600; }
+  .ab.cooling .cd { display: grid; }
+  .ab:hover:not(:disabled) { border-color: var(--brass-hot); }
+  .ab.sel { border-color: #ffd98a; background: linear-gradient(180deg, rgba(255, 190, 90, 0.45), rgba(255, 140, 50, 0.15)); box-shadow: 0 0 18px rgba(255, 170, 80, 0.55); }
+  .ab.none:not(:disabled) { opacity: 0.6; }
+  .ab:disabled { opacity: 0.35; cursor: default; filter: grayscale(0.7); }
+  .ab.util { border-color: rgba(98, 224, 255, 0.35); color: var(--cyan); background: rgba(98, 224, 255, 0.05); width: 64px; }
+  .ab.end { width: 92px; border-color: var(--brass); color: #1a1207; background: linear-gradient(180deg, #ffd98a, #c98a3a); }
+  .ab.end .nm { color: #1a1207; font-weight: 600; }
+  .ab.end .key { color: rgba(26, 18, 7, 0.6); }
+  .ab.end.pulse { animation: pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px rgba(255, 200, 110, 0.85); } }
+
+  #tip { position: fixed; left: 0; top: 0; max-width: 290px; padding: 9px 12px; border-radius: 10px; background: rgba(10, 12, 18, 0.92); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; pointer-events: none; z-index: 5; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+  #tip b { color: var(--brass-hot); font-weight: 600; }
+  #tip .bad { color: #ff8a70; }
+  #tip .int { color: #ffb070; }
+  #tip .dim { color: var(--muted); }
+  #tip.docked { left: 50% !important; top: auto !important; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px); transform: translateX(-50%); max-width: min(360px, calc(100vw - 32px)); }
+
+  #banner { position: fixed; left: 50%; top: 17%; transform: translateX(-50%); font-family: var(--serif); font-size: 30px; letter-spacing: 0.08em; color: var(--brass-hot); text-shadow: 0 0 22px rgba(255, 150, 60, 0.65), 0 2px 6px #000; pointer-events: none; opacity: 0; white-space: nowrap; }
+  #banner.enemy { color: #ff9a7a; text-shadow: 0 0 22px rgba(255, 70, 40, 0.65), 0 2px 6px #000; }
+  #banner.show { animation: banner 1.5s ease-out forwards; }
+  @keyframes banner { 0% { opacity: 0; transform: translate(-50%, 10px); } 15%, 70% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+
+  #floaters { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .floater { position: absolute; transform: translate(-50%, -50%); font-weight: 700; font-size: 20px; color: #ff6a4a; text-shadow: 0 0 10px rgba(255, 60, 30, 0.8), 0 2px 3px #000; animation: floatUp 1.1s ease-out forwards; white-space: nowrap; }
+  .floater.info { font-size: 14px; color: var(--brass-hot); text-shadow: 0 0 10px rgba(255, 170, 60, 0.7), 0 2px 3px #000; letter-spacing: 0.05em; }
+  .floater.player { color: #9ff0ff; text-shadow: 0 0 10px rgba(80, 200, 255, 0.8), 0 2px 3px #000; }
+  @keyframes floatUp { 0% { opacity: 0; margin-top: 8px; } 15% { opacity: 1; } 100% { opacity: 0; margin-top: -46px; } }
+
+  /* ---------- Screens ---------- */
+  .screen { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 50%, rgba(6, 8, 13, 0.72), rgba(4, 5, 9, 0.92)); z-index: 10; padding: 16px; overflow: auto; }
+  .card { text-align: center; max-width: 560px; }
+  .card h1 { font-family: var(--serif); font-size: clamp(40px, 10vw, 76px); margin: 0; font-weight: normal; letter-spacing: 0.04em; color: var(--brass-hot); text-shadow: 0 0 30px rgba(255, 140, 50, 0.6), 0 2px 2px #000; }
+  .card h2 { font-family: var(--serif); font-size: clamp(28px, 7vw, 44px); margin: 0 0 8px; font-weight: normal; color: var(--brass-hot); text-shadow: 0 0 22px rgba(255, 150, 60, 0.5); }
+  .card p { color: var(--muted); font-size: 16px; line-height: 1.6; margin: 14px auto 24px; }
+  .card .sub { letter-spacing: 0.3em; text-transform: uppercase; font-size: 12px; color: var(--ember); }
+  .btn { font-family: var(--serif); font-size: 18px; padding: 12px 32px; min-height: 48px; border-radius: 999px; border: 1px solid var(--brass); background: linear-gradient(180deg, rgba(255, 190, 90, 0.28), rgba(255, 140, 50, 0.08)); color: var(--brass-hot); cursor: pointer; letter-spacing: 0.05em; box-shadow: 0 0 24px rgba(255, 150, 60, 0.22); margin: 6px; }
+  .btn:hover { background: linear-gradient(180deg, rgba(255, 190, 90, 0.45), rgba(255, 140, 50, 0.16)); }
+  .btn.secondary { border-color: rgba(98, 224, 255, 0.45); color: var(--cyan); background: rgba(98, 224, 255, 0.06); box-shadow: none; }
+  .controls { margin-top: 22px; font-size: 13px; color: var(--muted); line-height: 1.9; }
+  .controls kbd { font-family: var(--sans); border: 1px solid rgba(158, 166, 177, 0.45); border-radius: 5px; padding: 1px 6px; color: var(--text); font-size: 12px; }
+  .stats { color: var(--text); font-size: 16px; margin: 10px 0 8px; line-height: 1.6; }
+  .badge { display: inline-block; margin: 4px 0 18px; padding: 4px 12px; border-radius: 999px; font-size: 13px; letter-spacing: 0.08em; border: 1px solid var(--brass); color: var(--brass-hot); }
+  .link { margin-top: 12px; font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; padding: 8px 12px; }
+  .link:hover { color: var(--text); }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.5s; z-index: 9; }
+  #fade.on { opacity: 1; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 16px; z-index: 20; background: var(--bg); text-align: center; padding: 20px; font-family: var(--serif); }
+
+  @media (max-width: 640px) {
+    #room-name { font-size: 16px; }
+    #tl .game { font-size: 11px; letter-spacing: 0.22em; }
+    #bar { gap: 5px; padding: 6px; border-radius: 14px; }
+    .ab { width: 56px; min-height: 56px; }
+    .ab.util { width: 50px; }
+    .ab.end { width: 72px; }
+    .ab .nm { font-size: 10px; }
+    #hint { font-size: 12px; }
+    #banner { font-size: 24px; top: 20%; }
+    #tip.docked { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 140px); }
+  }
+  @media (max-width: 380px) {
+    .ab { width: 50px; }
+    .ab.util { width: 46px; }
+    .ab.end { width: 64px; }
+    .ab .nm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="hidden">
+  <div id="tl"><div class="game" data-t="title"></div><div id="room-name"></div><div id="turn-info"></div></div>
+  <div id="tr">
+    <div id="hp-box"><span class="lbl" data-t="hull"></span><div id="hp-pips"></div></div>
+    <div id="sys">
+      <button class="icon-btn" id="btn-restart" data-t-title="restartKey" data-t-aria="restart"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="icon-btn" id="btn-music" data-t-title="musicKey" data-t-aria="music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
+      <button class="icon-btn" id="btn-mute" data-t-title="soundKey" data-t-aria="sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+      <button class="icon-btn" id="btn-lang" data-t="langShort" data-t-title="langKey" data-t-aria="langName"></button>
+    </div>
+  </div>
+  <div id="bottom">
+    <div id="hint"></div>
+    <div id="status"><span class="stat" id="st-move" data-t="move"></span><span class="stat" id="st-act" data-t="action"></span></div>
+    <div id="bar">
+      <button class="ab" id="ab-bash" data-ab="bash" data-t-title="abd_bash"><span class="key">1</span><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3.5 8-7 10-3.5-2-7-5-7-10V6z"/><path d="M9 12h6m-2.5-2.5L15 12l-2.5 2.5"/></svg><span class="nm" data-t="ab_bash"></span></button>
+      <button class="ab" id="ab-hook" data-ab="hook" data-t-title="abd_hook"><span class="key">2</span><svg viewBox="0 0 24 24"><path d="M15 3v10a4.5 4.5 0 0 1-9 0v-1.5"/><path d="M3.5 13.5 6 11l2.5 2.5"/><circle cx="15" cy="3" r="1"/></svg><span class="nm" data-t="ab_hook"></span></button>
+      <button class="ab" id="ab-slam" data-ab="slam" data-t-title="abd_slam"><span class="key">3</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg><span class="nm" data-t="ab_slam"></span><span class="cd" id="slam-cd"></span></button>
+      <button class="ab util" id="btn-undo" data-t-title="undoKey"><span class="key">Z</span><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="nm" data-t="undo"></span></button>
+      <button class="ab end" id="btn-end" data-t-title="endKey"><span class="key">␣</span><svg viewBox="0 0 24 24"><path d="M4 12h12m-5-6 6 6-6 6"/><path d="M20 5v14"/></svg><span class="nm" data-t="end"></span></button>
+    </div>
+  </div>
+</div>
+<div id="tip" class="hidden"></div>
+<div id="banner"></div>
+<div id="floaters"></div>
+
+<div id="screen-start" class="screen hidden">
+  <div class="card">
+    <div class="sub" data-t="tagline"></div>
+    <h1 data-t="title"></h1>
+    <p data-t="intro"></p>
+    <button class="btn" id="btn-start" data-t="start"></button>
+    <button class="btn secondary hidden" id="btn-continue"></button>
+    <div class="controls" data-t-html="controls"></div>
+    <button class="link" id="btn-lang-start" data-t="langSwitch"></button>
+  </div>
+</div>
+<div id="screen-clear" class="screen hidden">
+  <div class="card">
+    <div class="sub" id="clear-sub"></div>
+    <h2 data-t="clearTitle"></h2>
+    <div class="stats" id="clear-stats"></div>
+    <div class="badge hidden" id="clear-par" data-t="underPar"></div>
+    <div><button class="btn" id="btn-next" data-t="next"></button></div>
+  </div>
+</div>
+<div id="screen-lose" class="screen hidden">
+  <div class="card">
+    <h2 data-t="loseTitle"></h2>
+    <p data-t="loseText"></p>
+    <button class="btn" id="btn-retry" data-t="retry"></button>
+    <div><button class="link" id="btn-newrun" data-t="newRun"></button></div>
+  </div>
+</div>
+<div id="screen-win" class="screen hidden">
+  <div class="card">
+    <div class="sub" data-t="winSub"></div>
+    <h2 id="win-title" data-t="winTitle"></h2>
+    <div class="stats" id="win-stats"></div>
+    <p></p>
+    <button class="btn" id="btn-again" data-t="again"></button>
+  </div>
+</div>
+<div id="fade"></div>
+<div id="loading"></div>
+
+<script>
+  (function () {
+    var sv = window.__cbLang === 'sv', el = document.getElementById('loading');
+    el.textContent = sv ? 'Laddar Glöd & Mässing…' : 'Loading Cinder & Brass…';
+    // Visas om three.js inte kan laddas (t.ex. utan internet).
+    setTimeout(function () {
+      if (!window.__cbBooted) {
+        el.textContent = sv
+          ? 'Kunde inte ladda three.js från nätet. Kontrollera internetanslutningen och ladda om sidan.'
+          : 'Could not load three.js from the network. Check your internet connection and reload the page.';
+      }
+    }, 12000);
+  })();
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* =====================================================================
+   CONFIG – konstanter, palett, fiender och rummen som strängkartor
+   Kartor: . avgrund  # sten  P obsidianpelare  T spikfälla  E utgång
+           S start  b Bulwark Cube  r Battering Ram  a Arc Spire
+   Rad 0 och kolumn 0 ligger mot bakväggen: knuffas något dit krockar det.
+   Främre kanterna (sista raden/kolumnen) vetter mot avgrunden.
+   ===================================================================== */
+const CONFIG = {
+  dtMax: 1 / 20,
+  saveKey: 'cinder-brass.save', langKey: 'cinder-brass.lang',
+  playerHp: 5, moveRange: 3, hookRange: 5, slamCooldown: 2, roomHeal: 1,
+  camDir: new THREE.Vector3(1, 1.25, 1).normalize(), camDist: 40,
+  kinds: {
+    player: { hp: 5, height: 1.0 },
+    bulwark: { hp: 2, move: 2, armored: true, height: 0.95 },
+    ram: { hp: 2, move: 3, height: 0.85 },
+    spire: { hp: 2, move: 0, height: 1.25 },
+  },
+  chars: { b: 'bulwark', r: 'ram', a: 'spire' },
+  rooms: [
+    { par: 4, map: [
+      '###P###',
+      '#r###r#',
+      '###.###',
+      '##...##',
+      '###S###',
+      '##.####',
+      '.##E##.',
+    ] },
+    { par: 7, map: [
+      '#a####a#',
+      '########',
+      '#P#..#P#',
+      '##....##',
+      '########',
+      '#S##r###',
+      '.##E###.',
+    ] },
+    { par: 5, map: [
+      '##P#P##',
+      '#b###b#',
+      '#T###T#',
+      '##.#.##',
+      '###S###',
+      '#T#r#T#',
+      '.##E##.',
+    ] },
+    { par: 11, map: [
+      '#a###P##',
+      '########',
+      '#P#..#b#',
+      '###..###',
+      '#T######',
+      '###S#T##',
+      '#r######',
+      '.##E##..',
+    ], waves: [[['r', 7, 4], ['r', 0, 1], ['b', 3, 1]]] },
+    { par: 14, map: [
+      '##P##P##',
+      '#a####a#',
+      '###..###',
+      '#b#..#T#',
+      '###..###',
+      '#T##S#r#',
+      '########',
+      '..#E##..',
+    ], waves: [[['b', 2, 6], ['r', 7, 2], ['r', 0, 4]], [['a', 7, 6], ['r', 0, 0], ['b', 6, 3]]] },
+  ],
+};
+
+/* =====================================================================
+   TEXT – all text i spelet; engelska är standard, svenska ett val
+   ===================================================================== */
+const TEXT = {
+  en: {
+    title: 'Cinder & Brass', tagline: 'A clockwork tactics descent',
+    intro: 'Guide a brass knight down through five floating rooms of stone above an ember abyss. Every construct shows on the floor what it will do next. Shove them into the abyss, into pillars, traps and each other before they strike.',
+    start: 'New descent', cont: 'Continue · Room {n}',
+    controls: '<kbd>Click</kbd> a cyan tile: move &nbsp;·&nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> abilities &nbsp;·&nbsp; <kbd>Space</kbd> end turn<br><kbd>Z</kbd> undo move &nbsp;·&nbsp; <kbd>Esc</kbd> cancel &nbsp;·&nbsp; <kbd>R</kbd> restart room &nbsp;·&nbsp; <kbd>M</kbd> sound &nbsp;·&nbsp; <kbd>N</kbd> music &nbsp;·&nbsp; <kbd>L</kbd> language',
+    langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)', langSwitch: 'Spela på svenska',
+    roomOf: 'Room {i}/{n}', turnPar: 'Turn {t} · par {p}', hull: 'Hull',
+    move: 'Move', action: 'Action',
+    ab_bash: 'Shield Bash', ab_hook: 'Brass Hook', ab_slam: 'Ember Slam',
+    abd_bash: 'Shield Bash (1): 1 damage to an adjacent construct and knock it back 2 tiles.',
+    abd_hook: 'Brass Hook (2): pull the first construct in a straight line, 2 to 5 tiles away, 2 tiles toward you.',
+    abd_slam: 'Ember Slam (3): 1 damage to every adjacent construct and push each 1 tile away. Recharges for 2 turns.',
+    undo: 'Undo', end: 'End turn', undoKey: 'Undo move (Z)', endKey: 'End turn (Space)',
+    restart: 'Restart room', restartKey: 'Restart room (R)', sound: 'Sound', soundKey: 'Sound on/off (M)', music: 'Music', musicKey: 'Music on/off (N)',
+    yourTurn: 'Your turn', enemyTurn: 'Constructs act',
+    n_player: 'Brass Knight', n_bulwark: 'Bulwark Cube', n_ram: 'Battering Ram', n_spire: 'Arc Spire',
+    tr_player: 'You. One move (up to 3 tiles) and one action each turn.',
+    tr_bulwark: 'Armored: direct hits do nothing. Only collisions, traps and the abyss hurt it.',
+    tr_ram: 'Lines up with you and charges until it hits something.',
+    tr_spire: 'Stationary. Lobs a shell at your tile, unless you stand right next to it.',
+    hp: 'HP {h}/{m}',
+    in_slam: 'Will slam {dir}: 2 damage.',
+    in_charge: 'Will charge {dir}: 2 damage and knockback 1 to the first thing it hits.',
+    in_shell: 'Will shell the marked tile: 1 damage there, pushes the 4 tiles around it outward.',
+    in_none: 'Moving into position.', in_stun: 'Interrupted: no attack this turn.',
+    order: 'Acts #{n}',
+    t_floor: 'Stone floor.', t_trap: 'Spike trap: anything that lands here takes 1 damage and stops.',
+    t_pillar: 'Obsidian pillar: anything knocked into it takes 1 damage.', t_chasm: 'Abyss: constructs pushed in are destroyed. The knight catches the ledge and takes 2 damage.',
+    t_exitLocked: 'Exit stair: opens when every construct is destroyed.', t_exitOpen: 'Exit stair: move here to descend.',
+    t_spawn: 'Reinforcements will land here next turn.',
+    pv_dmg: '{n} damage', pv_fall: 'falls into the abyss', pv_die: 'destroyed', pv_push: 'pushed {n}', pv_block: 'armored, no damage',
+    pv_int: 'attack interrupted', pv_none: 'no effect', pv_ledge: 'catches the ledge',
+    armored: 'Armored', interrupted: 'Interrupted!', exitOpen: 'The stair is open', reinforce: 'Reinforcements!',
+    hintDefault: 'Move on a cyan tile, use an ability (1–3), then end the turn.',
+    hintTarget: 'Choose a highlighted target · Esc cancels', hintTap: 'Tap the target again to confirm.',
+    hintEnd: 'Nothing left this turn: End turn (Space).', hintExit: 'The exit stair is open: move onto it.',
+    hintNoTarget: 'No target in reach for {ab}.', hintUsed: 'You have already acted this turn.', hintCd: '{ab} is recharging.',
+    clearTitle: 'Room cleared', clearStats: 'Turns {t} (par {p}) · Damage taken {d}', underPar: 'At or under par', next: 'Descend',
+    loseTitle: 'The knight has fallen', loseText: 'Try the room again from its start. The glowing tiles show exactly what each construct will do.',
+    retry: 'Retry room', newRun: 'New descent',
+    winSub: 'Five rooms below', winTitle: 'The furnace falls silent',
+    winStats: 'Turns {t} · Damage taken {d}<br>Rooms at or under par {u}/{n}', again: 'Descend again',
+    rooms: [
+      { name: 'The Gate Hall', tip: 'Shield Bash (1) knocks a construct 2 tiles. Knock them into the abyss.' },
+      { name: 'Spire Gallery', tip: 'Arc Spires shell your tile. Stand next to one and it cannot fire. Bash it into the wall.' },
+      { name: 'The Bellows', tip: 'Bulwark Cubes are armored. Push them into pillars, traps, each other or the abyss.' },
+      { name: 'Gearworks', tip: 'When the first wave falls, more constructs drop in where the amber rings glow.' },
+      { name: 'The Cinder Throne', tip: 'Everything you have learned. Make every move count.' },
+    ],
+  },
+  sv: {
+    title: 'Glöd & Mässing', tagline: 'Ett urverk av taktik',
+    intro: 'Led en mässingsriddare ner genom fem svävande stenrum ovanför en glödande avgrund. Varje konstruktion visar på golvet vad den tänker göra. Knuffa ner dem i avgrunden, in i pelare, fällor och varandra innan de slår till.',
+    start: 'Ny nedstigning', cont: 'Fortsätt · Rum {n}',
+    controls: '<kbd>Klicka</kbd> på en cyan ruta: gå &nbsp;·&nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> förmågor &nbsp;·&nbsp; <kbd>Mellanslag</kbd> avsluta draget<br><kbd>Z</kbd> ångra förflyttning &nbsp;·&nbsp; <kbd>Esc</kbd> avbryt &nbsp;·&nbsp; <kbd>R</kbd> börja om rummet &nbsp;·&nbsp; <kbd>M</kbd> ljud &nbsp;·&nbsp; <kbd>N</kbd> musik &nbsp;·&nbsp; <kbd>L</kbd> språk',
+    langShort: 'EN', langName: 'In English', langKey: 'In English (L)', langSwitch: 'Play in English',
+    roomOf: 'Rum {i}/{n}', turnPar: 'Drag {t} · par {p}', hull: 'Skrov',
+    move: 'Gå', action: 'Handling',
+    ab_bash: 'Sköldstöt', ab_hook: 'Mässingskrok', ab_slam: 'Glödslag',
+    abd_bash: 'Sköldstöt (1): 1 skada på en intilliggande konstruktion och knuffa den 2 rutor bakåt.',
+    abd_hook: 'Mässingskrok (2): dra den första konstruktionen i rak linje, 2 till 5 rutor bort, 2 rutor mot dig.',
+    abd_slam: 'Glödslag (3): 1 skada på alla intilliggande konstruktioner och knuffa var och en 1 ruta bort. Laddas i 2 drag.',
+    undo: 'Ångra', end: 'Avsluta', undoKey: 'Ångra förflyttning (Z)', endKey: 'Avsluta draget (mellanslag)',
+    restart: 'Börja om rummet', restartKey: 'Börja om rummet (R)', sound: 'Ljud', soundKey: 'Ljud av/på (M)', music: 'Musik', musicKey: 'Musik av/på (N)',
+    yourTurn: 'Ditt drag', enemyTurn: 'Konstruktionerna agerar',
+    n_player: 'Mässingsriddaren', n_bulwark: 'Bålverkskub', n_ram: 'Murbräcka', n_spire: 'Bågspira',
+    tr_player: 'Du. En förflyttning (upp till 3 rutor) och en handling per drag.',
+    tr_bulwark: 'Pansrad: direkta slag biter inte. Bara krockar, fällor och avgrunden skadar den.',
+    tr_ram: 'Ställer sig i linje med dig och rusar tills den träffar något.',
+    tr_spire: 'Står still. Skjuter en granat mot din ruta, om du inte står precis bredvid den.',
+    hp: 'HP {h}/{m}',
+    in_slam: 'Slår {dir}: 2 skada.',
+    in_charge: 'Rusar {dir}: 2 skada och knuffar 1 ruta på det första den träffar.',
+    in_shell: 'Beskjuter den markerade rutan: 1 skada där, knuffar de 4 rutorna runt den utåt.',
+    in_none: 'Tar position.', in_stun: 'Avbruten: ingen attack det här draget.',
+    order: 'Agerar som nr {n}',
+    t_floor: 'Stengolv.', t_trap: 'Spikfälla: det som hamnar här tar 1 skada och stannar.',
+    t_pillar: 'Obsidianpelare: det som knuffas in i den tar 1 skada.', t_chasm: 'Avgrund: konstruktioner som knuffas ner förstörs. Riddaren hakar fast i kanten och tar 2 skada.',
+    t_exitLocked: 'Utgångstrappa: öppnas när alla konstruktioner är förstörda.', t_exitOpen: 'Utgångstrappa: gå hit för att stiga ner.',
+    t_spawn: 'Förstärkningar landar här nästa drag.',
+    pv_dmg: '{n} skada', pv_fall: 'faller i avgrunden', pv_die: 'förstörs', pv_push: 'knuffas {n}', pv_block: 'pansrad, ingen skada',
+    pv_int: 'attacken avbryts', pv_none: 'ingen effekt', pv_ledge: 'hakar fast i kanten',
+    armored: 'Pansrad', interrupted: 'Avbruten!', exitOpen: 'Trappan är öppen', reinforce: 'Förstärkningar!',
+    hintDefault: 'Gå till en cyan ruta, använd en förmåga (1–3) och avsluta draget.',
+    hintTarget: 'Välj ett markerat mål · Esc avbryter', hintTap: 'Tryck på målet igen för att bekräfta.',
+    hintEnd: 'Inget kvar att göra: avsluta draget (mellanslag).', hintExit: 'Utgångstrappan är öppen: gå dit.',
+    hintNoTarget: 'Inget mål inom räckhåll för {ab}.', hintUsed: 'Du har redan handlat det här draget.', hintCd: '{ab} laddas.',
+    clearTitle: 'Rummet är rensat', clearStats: 'Drag {t} (par {p}) · Skada tagen {d}', underPar: 'På eller under par', next: 'Stig ner',
+    loseTitle: 'Riddaren har fallit', loseText: 'Försök igen från rummets början. De glödande rutorna visar exakt vad varje konstruktion tänker göra.',
+    retry: 'Försök igen', newRun: 'Ny nedstigning',
+    winSub: 'Fem rum ner', winTitle: 'Ugnen tystnar',
+    winStats: 'Drag {t} · Skada tagen {d}<br>Rum på eller under par {u}/{n}', again: 'Stig ner igen',
+    rooms: [
+      { name: 'Porthallen', tip: 'Sköldstöt (1) knuffar en konstruktion 2 rutor. Knuffa ner dem i avgrunden.' },
+      { name: 'Spirgalleriet', tip: 'Bågspiror beskjuter din ruta. Stå bredvid en så kan den inte skjuta. Stöt in den i väggen.' },
+      { name: 'Blåsbälgarna', tip: 'Bålverkskuber är pansrade. Knuffa in dem i pelare, fällor, varandra eller avgrunden.' },
+      { name: 'Kugghjulsverket', tip: 'När första vågen faller landar fler konstruktioner där de bärnstensgula ringarna lyser.' },
+      { name: 'Glödtronen', tip: 'Allt du har lärt dig. Låt varje drag räknas.' },
+    ],
+  },
+};
+const LANG = { current: window.__cbLang === 'sv' ? 'sv' : 'en' };
+const T = (key) => TEXT[LANG.current][key] ?? TEXT.en[key];
+const F = (key, p = {}) => String(T(key)).replace(/\{(\w+)\}/g, (_, k) => (p[k] ?? ''));
+const ARROWS = ['↗', '↘', '↙', '↖'];   // N, E, S, W som de syns på skärmen
+function applyText() {
+  document.documentElement.lang = LANG.current; document.title = T('title');
+  document.querySelectorAll('[data-t]').forEach((n) => { n.textContent = T(n.dataset.t); });
+  document.querySelectorAll('[data-t-html]').forEach((n) => { n.innerHTML = T(n.dataset.tHtml); });
+  document.querySelectorAll('[data-t-title]').forEach((n) => { n.title = T(n.dataset.tTitle); });
+  document.querySelectorAll('[data-t-aria]').forEach((n) => { n.setAttribute('aria-label', T(n.dataset.tAria)); });
+}
+
+/* =====================================================================
+   AUDIO – allt syntetiseras med Web Audio: steg, metallklang, avgrundsrumlande,
+   UI-klick, ambiens och ett glest urverksspel som musik
+   ===================================================================== */
+const AUDIO = (() => {
+  let ctx = null, master, bus, musicBus, ambBus, revIn, noiseBuf, muted = false, musicOn = true, nextT = 0, beat = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  try { const s = JSON.parse(localStorage.getItem('cinder-brass.audio') || '{}'); muted = !!s.muted; musicOn = s.music !== false; } catch (e) { /* privat läge */ }
+  const saveSettings = () => { try { localStorage.setItem('cinder-brass.audio', JSON.stringify({ muted, music: musicOn })); } catch (e) { /* privat läge */ } };
+  function env(g, t, peak, a, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function tone(type, f0, f1, t, a, d, peak, out = bus) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + a + d);
+    env(g, t, peak, a, d); o.connect(g); g.connect(out); o.start(t); o.stop(t + a + d + 0.05);
+  }
+  function noise(type, f0, f1, q, t, a, d, peak, out = bus) {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = rnd(0.85, 1.15);
+    const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + a + d);
+    const g = ctx.createGain(); env(g, t, peak, a, d); s.connect(f); f.connect(g); g.connect(out);
+    s.start(t, rnd(0, 1.2)); s.stop(t + a + d + 0.05);
+  }
+  const now = () => ctx.currentTime + 0.015;   // liten marginal så att korta ljud inte schemaläggs i det förflutna
+  const SFX = {
+    click() { const t = now(); tone('sine', 1900, 1400, t, 0.002, 0.04, 0.07); noise('highpass', 5000, 0, 0.7, t, 0.001, 0.02, 0.05); },
+    select() { const t = now(); tone('triangle', 660, 990, t, 0.005, 0.09, 0.08); tone('sine', 1320, 0, t + 0.04, 0.005, 0.12, 0.04); },
+    deny() { const t = now(); tone('square', 150, 110, t, 0.005, 0.12, 0.045); },
+    step() { const t = now(), p = rnd(0.9, 1.1); noise('bandpass', 1100 * p, 700, 1.3, t, 0.003, 0.07, 0.22); tone('sine', 95 * p, 60, t, 0.003, 0.08, 0.3); tone('sine', 2600 * p, 0, t + 0.01, 0.001, 0.03, 0.02); },
+    clank(k = 1) {
+      const t = now(), p = rnd(0.9, 1.12);
+      [420, 1130, 1870, 2650, 3420].forEach((f, i) => tone(i % 2 ? 'triangle' : 'sine', f * p, f * p * 0.985, t, 0.001, (0.5 / (1 + i * 0.5)) * (0.6 + 0.4 * k), (0.09 * k) / (1 + i * 0.3)));
+      noise('highpass', 3200, 0, 0.8, t, 0.001, 0.04, 0.25 * k); tone('sine', 80, 45, t, 0.002, 0.18, 0.4 * k);
+    },
+    scrape() { const t = now(); noise('bandpass', 700, 300, 2, t, 0.01, 0.22, 0.16); },
+    swing() { const t = now(); noise('bandpass', 500, 2600, 1.4, t, 0.02, 0.14, 0.2); },
+    hook() { const t = now(); for (let i = 0; i < 7; i++) { const tt = t + i * 0.028; noise('highpass', 4200, 0, 1, tt, 0.001, 0.02, 0.1); tone('triangle', rnd(1800, 2600), 0, tt, 0.001, 0.04, 0.03); } tone('sine', 300, 900, t, 0.01, 0.2, 0.06); },
+    slam() { const t = now(); tone('sine', 110, 38, t, 0.005, 0.55, 0.7); noise('lowpass', 1400, 120, 0.7, t, 0.005, 0.6, 0.5); noise('bandpass', 2400, 800, 1, t + 0.03, 0.01, 0.35, 0.15); },
+    fall() { const t = now(); noise('bandpass', 2000, 180, 1.2, t, 0.05, 1.1, 0.32); tone('sine', 90, 26, t + 0.1, 0.05, 1.5, 0.5); noise('lowpass', 240, 90, 0.7, t + 0.2, 0.3, 1.4, 0.35); },
+    charge() { const t = now(); tone('sawtooth', 70, 110, t, 0.02, 0.3, 0.08); noise('lowpass', 500, 900, 1, t, 0.03, 0.3, 0.3); },
+    launch() { const t = now(); tone('sine', 200, 70, t, 0.002, 0.18, 0.45); noise('bandpass', 900, 3000, 1, t, 0.01, 0.4, 0.14); },
+    explode() { const t = now(); noise('lowpass', 2200, 140, 0.6, t, 0.002, 0.7, 0.55); tone('sine', 70, 32, t, 0.002, 0.5, 0.55); },
+    boom() { const t = now(); tone('sine', 85, 35, t, 0.003, 0.45, 0.6); noise('lowpass', 900, 100, 0.7, t, 0.003, 0.4, 0.45); },
+    hurt() { const t = now(); tone('square', 240, 90, t, 0.003, 0.22, 0.1); SFX.clank(0.8); },
+    trap() { const t = now(); noise('highpass', 2500, 1200, 0.8, t, 0.005, 0.35, 0.2); for (let i = 0; i < 5; i++) noise('bandpass', rnd(1500, 4000), 0, 4, t + rnd(0, 0.3), 0.001, 0.03, 0.12); },
+    break() { const t = now(); noise('bandpass', 1800, 500, 1.5, t, 0.002, 0.35, 0.4); for (let i = 0; i < 6; i++) tone('triangle', rnd(600, 3200), 0, t + rnd(0, 0.25), 0.001, rnd(0.08, 0.25), 0.05); tone('square', 420, 60, t, 0.01, 0.5, 0.04); },
+    gear() { const t = now(); tone('sawtooth', 240, 70, t, 0.01, 0.3, 0.05); for (let i = 0; i < 5; i++) noise('highpass', 3500, 0, 1, t + i * 0.05, 0.001, 0.02, 0.08); },
+    spawn() { const t = now(); tone('sine', 900, 200, t, 0.01, 0.4, 0.08); },
+    thud() { const t = now(); tone('sine', 70, 40, t, 0.003, 0.3, 0.5); noise('lowpass', 600, 150, 0.7, t, 0.003, 0.25, 0.3); },
+    alarm() { const t = now(); [0, 0.24].forEach((o) => { tone('square', 520, 0, t + o, 0.01, 0.12, 0.04); tone('square', 390, 0, t + o + 0.12, 0.01, 0.1, 0.04); }); },
+    open() { const t = now(); [392, 494, 587, 784, 988].forEach((f, i) => { tone('triangle', f, 0, t + i * 0.11, 0.01, 1.4, 0.08); tone('sine', f * 2, 0, t + i * 0.11, 0.01, 0.9, 0.03); }); tone('sine', 55, 110, t, 0.4, 1.6, 0.2); },
+    descend() { const t = now(); noise('bandpass', 600, 150, 1, t, 0.1, 1, 0.2); [784, 659, 523, 392].forEach((f, i) => tone('triangle', f, 0, t + i * 0.13, 0.01, 1.0, 0.06)); },
+    win() { const t = now(); [293.7, 370, 440, 587.3, 740, 880].forEach((f, i) => { tone('triangle', f, 0, t + i * 0.14, 0.01, 2.2, 0.07); tone('sine', f / 2, 0, t + i * 0.14, 0.02, 2.4, 0.05); }); },
+    lose() { const t = now(); [220, 207.7, 185, 146.8].forEach((f, i) => tone('sawtooth', f, 0, t + i * 0.32, 0.02, 0.9, 0.045)); tone('sine', 55, 30, t, 0.1, 2.2, 0.3); },
+    enemyTurn() { const t = now(); tone('triangle', 110, 0, t, 0.01, 1.2, 0.12); tone('triangle', 164.8, 0, t, 0.01, 1.0, 0.06); },
+    playerTurn() { const t = now(); tone('sine', 1500, 0, t, 0.001, 0.05, 0.06); tone('sine', 1150, 0, t + 0.14, 0.001, 0.05, 0.06); },
+  };
+  // Ambiens: ett lågt drön och sprakande glöd
+  function startAmbience() {
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+    const g = ctx.createGain(); g.gain.value = 0.05; f.connect(g); g.connect(ambBus);
+    [55, 55.35, 82.4].forEach((fr) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(); });
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.11; lg.gain.value = 0.02; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+  }
+  // Musik: urverkstickande, långa ackord i d-moll och spridda speldosetoner
+  const CH = [[146.8, 174.6, 220], [116.5, 146.8, 174.6], [98, 116.5, 146.8], [110, 138.6, 164.8]];
+  const SCALE = [293.7, 349.2, 392, 440, 523.3, 587.3, 698.5];
+  function pad(f, t, len) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = o2.type = 'sawtooth'; o.frequency.value = f; o2.frequency.value = f * 1.004; fl.type = 'lowpass'; fl.frequency.value = 650;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.016, t + 1.6); g.gain.setValueAtTime(0.016, t + len - 1.2); g.gain.linearRampToValueAtTime(0.0001, t + len + 0.6);
+    o.connect(fl); o2.connect(fl); fl.connect(g); g.connect(musicBus); o.start(t); o2.start(t); o.stop(t + len + 0.7); o2.stop(t + len + 0.7);
+  }
+  function playStep(t, b) {
+    const spb = 60 / 76;
+    if (b % 2 === 0) { const hi = (b / 2) % 2 === 0; tone('sine', hi ? 1750 : 1320, 0, t, 0.001, 0.035, 0.03, musicBus); }
+    const chord = CH[Math.floor(b / 16) % 4];
+    if (b % 16 === 0) { chord.forEach((f) => pad(f, t, spb * 8)); tone('sine', chord[0] / 2, 0, t, 0.05, 3, 0.11, musicBus); }
+    if (b % 8 === 4) tone('sine', chord[0] / 2, 0, t, 0.03, 1.5, 0.06, musicBus);
+    if (b % 2 === 1 && Math.random() < 0.2) { const f = SCALE[(Math.random() * SCALE.length) | 0] * (Math.random() < 0.3 ? 2 : 1); tone('triangle', f, 0, t, 0.003, 1.1, 0.028, musicBus); tone('sine', f * 2, 0, t, 0.003, 0.6, 0.01, musicBus); }
+    if (Math.random() < 0.35) noise('bandpass', rnd(2000, 5000), 0, 3, t + rnd(0, 0.3), 0.001, 0.02, 0.03, ambBus);
+  }
+  function startMusic() {
+    nextT = ctx.currentTime + 0.2; beat = 0;
+    setInterval(() => {
+      if (!ctx || ctx.state !== 'running') return;
+      if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+      while (nextT < ctx.currentTime + 0.5) { playStep(nextT, beat); nextT += 60 / 76 / 2; beat++; }
+    }, 120);
+  }
+  function applyMusic() {
+    if (!ctx) return; const g = musicBus.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(g.value, ctx.currentTime);
+    g.linearRampToValueAtTime(musicOn ? 0.9 : 0, ctx.currentTime + (musicOn ? 5 : 0.6));
+  }
+  return {
+    init() {
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      ctx = new AC();
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3.5;
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.85; comp.connect(master); master.connect(ctx.destination);
+      bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(comp);
+      musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(comp);
+      ambBus = ctx.createGain(); ambBus.gain.value = 0.55; ambBus.connect(comp);
+      const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
+      const conv = ctx.createConvolver(); conv.buffer = ir; revIn = ctx.createGain(); revIn.gain.value = 0.3;
+      const ret = ctx.createGain(); ret.gain.value = 0.55; revIn.connect(conv); conv.connect(ret); ret.connect(comp);
+      const sB = ctx.createGain(); sB.gain.value = 0.35; bus.connect(sB); sB.connect(revIn);
+      const sM = ctx.createGain(); sM.gain.value = 0.6; musicBus.connect(sM); sM.connect(revIn);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      startAmbience(); startMusic(); applyMusic();
+    },
+    play(name, ...args) { if (!ctx || !SFX[name]) return; try { SFX[name](...args); } catch (e) { /* ljud får aldrig stoppa spelet */ } },
+    toggleMute() {
+      muted = !muted; saveSettings();
+      if (ctx) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(muted ? 0 : 0.85, ctx.currentTime, 0.05); }
+      return muted;
+    },
+    toggleMusic() { musicOn = !musicOn; saveSettings(); applyMusic(); return musicOn; },
+    get muted() { return muted; }, get musicOn() { return musicOn; },
+    get ctx() { return ctx; }, get musicBus() { return musicBus; }, get bus() { return bus; },
+  };
+})();
+
+/* =====================================================================
+   ASSETS – texturer ritade på canvas, delade material och geometrier
+   ===================================================================== */
+const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const ASSETS = (() => {
+  function canvas(w, h, draw, srgb = true) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  function speckle(g, w, h, R, n, cols, size = 2) {
+    for (let i = 0; i < n; i++) { g.fillStyle = cols[(R() * cols.length) | 0]; g.globalAlpha = 0.05 + R() * 0.2; g.fillRect(R() * w, R() * h, size * R() + 0.6, size * R() + 0.6); }
+    g.globalAlpha = 1;
+  }
+  function walk(g, R, x, y, steps, len, turn) { g.beginPath(); g.moveTo(x, y); let a = R() * Math.PI * 2; for (let i = 0; i < steps; i++) { a += (R() - 0.5) * turn; x += Math.cos(a) * len; y += Math.sin(a) * len; g.lineTo(x, y); } g.stroke(); }
+  function blotch(g, R, w, h, n, css, r0, r1, a0, a1) {
+    for (let i = 0; i < n; i++) { const x = R() * w, y = R() * h, r = r0 + R() * (r1 - r0), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, css + (a0 + R() * (a1 - a0)) + ')'); gr.addColorStop(1, css + '0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  }
+  // Sten: blågrå skiffer med sprickor, fläckar och slitna kanter (som concept art-bilden)
+  const stone = (seed) => canvas(256, 256, (g, w, h) => {
+    const R = rng(seed);
+    g.fillStyle = `hsl(${212 + R() * 8}, ${12 + R() * 5}%, ${36 + R() * 5}%)`; g.fillRect(0, 0, w, h);
+    blotch(g, R, w, h, 14, 'hsla(210,14%,52%,', 25, 80, 0.1, 0.22);
+    blotch(g, R, w, h, 12, 'hsla(222,20%,16%,', 20, 70, 0.12, 0.26);
+    blotch(g, R, w, h, 3, 'hsla(26,35%,38%,', 20, 60, 0.05, 0.12);
+    speckle(g, w, h, R, 3200, ['#0f1318', '#7d8a9c', '#2a313c', '#a4afbd']);
+    for (let i = 0, n = 3 + ((R() * 3) | 0); i < n; i++) {
+      const x = R() < 0.5 ? R() * w : (R() < 0.5 ? 4 : w - 4), y = R() < 0.5 ? R() * h : (R() < 0.5 ? 4 : h - 4), s = (R() * 1e9) | 0;
+      g.strokeStyle = 'rgba(8,10,16,0.75)'; g.lineWidth = 2.2; walk(g, rng(s), x, y, 10 + R() * 14, 7, 1.2);
+      g.strokeStyle = 'rgba(170,185,205,0.18)'; g.lineWidth = 1; walk(g, rng(s), x + 1.5, y + 1.5, 10 + R() * 14, 7, 1.2);
+    }
+    for (let i = 0; i < 30; i++) { g.fillStyle = 'rgba(8,10,14,0.4)'; g.beginPath(); g.arc(R() * w, R() * h, 1 + R() * 2.5, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,0.38)'; g.lineWidth = 12; g.strokeRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(200,215,235,0.10)'; g.lineWidth = 3; g.strokeRect(8, 8, w - 16, h - 16);
+  });
+  // Berg under plattorna och i bakväggen: strata som mörknar nedåt
+  const rock = (seed, fadeStart) => canvas(128, 256, (g, w, h) => {
+    const R = rng(seed); g.fillStyle = '#2a313d'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 5 + R() * 14) { g.fillStyle = `rgba(${R() < 0.5 ? '8,10,16' : '90,100,118'},${0.1 + R() * 0.22})`; g.fillRect(0, y, w, 2 + R() * 6); }
+    blotch(g, R, w, h, 10, 'hsla(220,18%,10%,', 10, 40, 0.2, 0.4);
+    g.strokeStyle = 'rgba(5,6,10,0.6)'; g.lineWidth = 1.5; for (let i = 0; i < 6; i++) walk(g, R, R() * w, R() * h, 8, 8, 0.6);
+    speckle(g, w, h, R, 900, ['#0b0d12', '#6a7486']);
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(4,5,9,0)'); gr.addColorStop(fadeStart, 'rgba(4,5,9,0.2)'); gr.addColorStop(1, 'rgba(4,5,9,0.97)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  });
+  // Borstad mässing med ärg
+  const brass = canvas(256, 256, (g, w, h) => {
+    const R = rng(11), gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#d0a352'); gr.addColorStop(1, '#8e6429'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 520; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '255,232,175' : '60,35,10'},${R() * 0.12})`; g.fillRect(0, R() * h, w, 1); }
+    blotch(g, R, w, h, 8, 'rgba(70,125,100,', 8, 30, 0.12, 0.28);
+    blotch(g, R, w, h, 10, 'rgba(40,24,8,', 10, 45, 0.1, 0.25);
+  });
+  // Rostigt järn till konstruktionerna, med nitar och skarvar
+  const rust = canvas(256, 256, (g, w, h) => {
+    const R = rng(23); g.fillStyle = '#6c4532'; g.fillRect(0, 0, w, h);
+    blotch(g, R, w, h, 18, 'rgba(175,85,32,', 10, 50, 0.2, 0.4);
+    blotch(g, R, w, h, 14, 'rgba(28,17,12,', 10, 40, 0.2, 0.45);
+    speckle(g, w, h, R, 2600, ['#2a1810', '#a8673a', '#3b2a22', '#c27b45']);
+    g.strokeStyle = 'rgba(20,12,8,0.7)'; g.lineWidth = 3; [85, 171].forEach((p) => { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.moveTo(0, p); g.lineTo(w, p); g.stroke(); });
+    for (let x = 12; x < w; x += 28) for (const y of [12, 244]) { g.fillStyle = 'rgba(15,9,6,0.7)'; g.beginPath(); g.arc(x + 1, y + 1, 4.5, 0, 7); g.fill(); g.fillStyle = '#b07a50'; g.beginPath(); g.arc(x, y, 3.5, 0, 7); g.fill(); }
+  });
+  // Obsidian: nästan svart med glödande sprickor i emissionskartan
+  const obsCol = canvas(128, 256, (g, w, h) => {
+    const R = rng(31); g.fillStyle = '#15141c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(${R() < 0.5 ? '130,120,170' : '60,70,95'},${0.05 + R() * 0.12})`; g.lineWidth = 1 + R() * 3; g.beginPath(); const x = R() * w; g.moveTo(x, 0); g.lineTo(x + (R() - 0.5) * 60, h); g.stroke(); }
+    speckle(g, w, h, R, 500, ['#000', '#3b3850']);
+  });
+  const obsEm = canvas(128, 256, (g, w, h) => {
+    const R = rng(37); g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff9a40'; g.shadowColor = '#ff6a10'; g.shadowBlur = 6; g.lineWidth = 1.6;
+    for (let i = 0; i < 3; i++) { g.beginPath(); let x = 20 + R() * 88, y = h; g.moveTo(x, y); while (y > 0) { y -= 10 + R() * 14; x += (R() - 0.5) * 18; g.lineTo(x, y); } g.stroke(); }
+  }, false);
+  // Spikfälla: järnplatta med varningsränder och glödande hål
+  const holes = [];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) holes.push([72 + i * 56, 72 + j * 56]);
+  const trapCol = canvas(256, 256, (g, w, h) => {
+    const R = rng(41); g.fillStyle = '#1a181b'; g.fillRect(0, 0, w, h);
+    g.save(); g.beginPath(); g.rect(0, 0, w, h); g.rect(28, 28, w - 56, h - 56); g.clip('evenodd');
+    for (let i = -h; i < w + h; i += 26) { g.fillStyle = '#c98a2a'; g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 13, 0); g.lineTo(i + 13 - h, h); g.lineTo(i - h, h); g.fill(); }
+    g.restore();
+    g.fillStyle = '#38363a'; g.fillRect(28, 28, w - 56, h - 56);
+    speckle(g, w, h, R, 1500, ['#111', '#5a5660', '#6b4a30']);
+    holes.forEach(([x, y]) => { g.fillStyle = '#0a0808'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); g.strokeStyle = '#66626a'; g.lineWidth = 2; g.stroke(); });
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 8; g.strokeRect(0, 0, w, h);
+  });
+  const trapEm = canvas(256, 256, (g, w, h) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    holes.forEach(([x, y]) => { const gr = g.createRadialGradient(x, y, 0, x, y, 16); gr.addColorStop(0, '#fff0c0'); gr.addColorStop(0.4, '#ff8a20'); gr.addColorStop(1, 'rgba(255,80,0,0)'); g.fillStyle = gr; g.fillRect(x - 16, y - 16, 32, 32); });
+  }, false);
+  // Utgång: mässingslucka med fyrkantig spiral (som runplattan i concept art-bilden)
+  function spiral(g, cx, cy, s) { g.beginPath(); let x = cx, y = cy, len = 1, d = 0; g.moveTo(x, y); for (let i = 0; i < 9; i++) { const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][d]; x += dx * len * s; y += dy * len * s; g.lineTo(x, y); d = (d + 1) % 4; if (i % 2 === 1) len++; } g.stroke(); }
+  const exitCol = canvas(256, 256, (g, w, h) => {
+    const R = rng(51); g.drawImage(brass.image, 0, 0);
+    g.fillStyle = '#1b1510'; g.fillRect(26, 26, w - 52, h - 52);
+    speckle(g, w, h, R, 600, ['#000', '#4a3a28']);
+    g.strokeStyle = '#a57a35'; g.lineWidth = 11; g.lineCap = 'square'; spiral(g, 128, 128, 22);
+    for (const [x, y] of [[13, 13], [243, 13], [13, 243], [243, 243], [128, 13], [128, 243], [13, 128], [243, 128]]) { g.fillStyle = '#5a3e18'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); g.fillStyle = '#f0c878'; g.beginPath(); g.arc(x - 1, y - 1, 3, 0, 7); g.fill(); }
+  });
+  const exitEm = canvas(256, 256, (g, w, h) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#fff'; g.shadowColor = '#ffb050'; g.shadowBlur = 14; g.lineWidth = 7; g.lineCap = 'square'; spiral(g, 128, 128, 22);
+    g.shadowBlur = 0; g.strokeStyle = 'rgba(255,190,90,0.5)'; g.lineWidth = 3; g.strokeRect(28, 28, w - 56, h - 56);
+  }, false);
+  // Markeringar på golvet (vita, färgas av materialet)
+  const frame = canvas(128, 128, (g) => {
+    g.fillStyle = 'rgba(255,255,255,0.16)'; g.fillRect(10, 10, 108, 108);
+    g.save(); g.beginPath(); g.rect(10, 10, 108, 108); g.clip(); g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 5;
+    for (let i = -128; i < 256; i += 18) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); } g.restore();
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; g.strokeRect(10, 10, 108, 108);
+    g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'square'; g.shadowColor = '#fff'; g.shadowBlur = 8;
+    const a = 10, b = 118, L = 26;
+    [[a, a, 1, 1], [b, a, -1, 1], [a, b, 1, -1], [b, b, -1, -1]].forEach(([x, y, sx, sy]) => { g.beginPath(); g.moveTo(x + sx * L, y); g.lineTo(x, y); g.lineTo(x, y + sy * L); g.stroke(); });
+  }, false);
+  const arrow = canvas(128, 128, (g) => {
+    g.strokeStyle = '#fff'; g.lineWidth = 12; g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = '#fff'; g.shadowBlur = 10;
+    [44, 82].forEach((y) => { g.beginPath(); g.moveTo(32, y + 18); g.lineTo(64, y - 12); g.lineTo(96, y + 18); g.stroke(); });
+  }, false);
+  const soft = canvas(128, 128, (g) => {
+    g.fillStyle = 'rgba(255,255,255,0.32)'; g.beginPath(); g.roundRect(14, 14, 100, 100, 16); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 3; g.stroke();
+  }, false);
+  const dot = canvas(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, '#fff'); gr.addColorStop(0.45, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }, false);
+  const ring = canvas(128, 128, (g) => {
+    g.strokeStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 8; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 40, 0, 7); g.stroke();
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.save(); g.translate(64 + Math.cos(a) * 48, 64 + Math.sin(a) * 48); g.rotate(a); g.fillStyle = '#fff'; g.fillRect(-5, -6, 10, 12); g.restore(); }
+    g.lineWidth = 3; g.beginPath(); g.arc(64, 64, 18, 0, 7); g.stroke();
+  }, false);
+  const shock = canvas(128, 128, (g) => { const gr = g.createRadialGradient(64, 64, 30, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.75, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, false);
+  const skull = canvas(128, 128, (g) => {
+    g.shadowColor = '#fff'; g.shadowBlur = 10; g.fillStyle = '#fff';
+    g.beginPath(); g.arc(64, 54, 32, 0, 7); g.fill(); g.fillRect(44, 70, 40, 26);
+    g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out';
+    g.beginPath(); g.arc(51, 56, 10, 0, 7); g.arc(77, 56, 10, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(64, 66); g.lineTo(58, 78); g.lineTo(70, 78); g.fill();
+    for (const x of [52, 64, 76]) g.fillRect(x - 2, 86, 4, 12);
+  }, false);
+  const badge = (label, col) => canvas(64, 64, (g) => {
+    g.fillStyle = 'rgba(14,12,10,0.9)'; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.fill();
+    g.strokeStyle = col; g.lineWidth = 4; g.stroke();
+    g.fillStyle = col; g.font = 'bold 30px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 32, 34);
+  });
+  const badges = ['1', '2', '3', '4', '5', '6', '7', '8'].map((n) => badge(n, '#ffb24a'));
+  const stun = badge('✕', '#8fb6ff');
+  // Bakgrund: mörk skiffer uppe, glöd från avgrunden nere
+  const bg = canvas(512, 512, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#141b28'); gr.addColorStop(0.55, '#090c13'); gr.addColorStop(1, '#120805'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const rg = g.createRadialGradient(w / 2, h * 1.05, 10, w / 2, h * 1.05, h * 0.7); rg.addColorStop(0, 'rgba(255,110,40,0.35)'); rg.addColorStop(1, 'rgba(255,90,30,0)'); g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    const R = rng(77); for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,${120 + R() * 80},60,${R() * 0.25})`; g.fillRect(R() * w, h * 0.5 + R() * h * 0.5, 1.5, 1.5); }
+  });
+  const mist = canvas(256, 256, (g, w, h) => {
+    const R = rng(88);
+    for (let i = 0; i < 70; i++) { const x = 40 + R() * 176, y = 40 + R() * 176, r = 20 + R() * 40, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  }, false);
+  const glow = canvas(256, 256, (g, w, h) => { const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
+  const beam = canvas(32, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.9)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
+
+  const tex = { brass, rust, bg, frame, arrow, soft, dot, ring, shock, skull, badges, stun, mist, glow, beam };
+  const std = (o) => new THREE.MeshStandardMaterial(o);
+  const hot = (hex, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
+  const M = {
+    stone: [0, 1, 2, 3].map((i) => std({ map: stone(101 + i * 17), roughness: 0.92, envMapIntensity: 0.25 })),
+    rock: std({ map: rock(7, 0.25), roughness: 1, envMapIntensity: 0.1 }),
+    wall: std({ map: rock(9, 0.55), roughness: 1, envMapIntensity: 0.15, color: 0x8a96b0 }),
+    brass: std({ map: brass, metalness: 0.85, roughness: 0.38, envMapIntensity: 0.9 }),
+    trim: std({ map: brass, color: 0x8a7458, metalness: 0.75, roughness: 0.5, envMapIntensity: 0.45 }),
+    bronze: std({ map: brass, color: 0xd08a58, metalness: 0.8, roughness: 0.34, envMapIntensity: 1.0 }),
+    iron: std({ color: 0x34363e, metalness: 0.6, roughness: 0.55, envMapIntensity: 0.6 }),
+    rust: std({ map: rust, metalness: 0.35, roughness: 0.75, envMapIntensity: 0.45 }),
+    obsidian: std({ map: obsCol, emissiveMap: obsEm, emissive: 0xff6a20, emissiveIntensity: 0.7, roughness: 0.22, metalness: 0.2, envMapIntensity: 0.9 }),
+    trap: std({ map: trapCol, emissiveMap: trapEm, emissive: 0xff5a10, emissiveIntensity: 1.2, roughness: 0.7, metalness: 0.3, envMapIntensity: 0.4 }),
+    exit: std({ map: exitCol, emissiveMap: exitEm, emissive: 0xffa040, emissiveIntensity: 0.25, roughness: 0.45, metalness: 0.6, envMapIntensity: 0.7 }),
+    spike: std({ color: 0x8a8790, metalness: 0.8, roughness: 0.3 }),
+    eye: hot(0xff4a20, 3), lantern: hot(0xffc070, 3.2), core: hot(0xff3a18, 3), visor: hot(0xffa040, 1.6),
+    hitbox: new THREE.MeshBasicMaterial({ visible: false }),
+  };
+  const G = {
+    top: new RoundedBoxGeometry(0.95, 0.3, 0.95, 2, 0.05).translate(0, -0.15, 0),
+    col: new THREE.BoxGeometry(0.86, 1, 0.86).translate(0, -0.5, 0),
+    plane: new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2),
+    small: new THREE.PlaneGeometry(0.2, 0.2).rotateX(-Math.PI / 2),
+    hitbox: new THREE.BoxGeometry(0.8, 1.1, 0.8).translate(0, 0.55, 0),
+    pip: new THREE.PlaneGeometry(0.12, 0.07),
+  };
+  return { tex, M, G, canvas };
+})();
+
+/* =====================================================================
+   GRID – spelets logik på rutnätet. Helt deterministisk och utan grafik:
+   varje funktion ändrar tillståndet S och lägger händelser i S.ev, som
+   grafiken sedan spelar upp. Samma funktioner används för förhandsvisning.
+   ===================================================================== */
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N, E, S, W (N = rad - 1)
+const GRID = (() => {
+  const key = (c, r) => c + ',' + r;
+  const manh = (a, b) => Math.abs(a.c - b.c) + Math.abs(a.r - b.r);
+  const standable = (t) => t === '#' || t === 'T' || t === 'E';
+  const dirTo = (a, b) => { const dc = Math.sign(b.c - a.c), dr = Math.sign(b.r - a.r); return DIRS.findIndex(([x, y]) => x === dc && y === dr); };
+  const L = {
+    key, manh, standable, dirTo,
+    create(roomIdx, hp) {
+      const room = CONFIG.rooms[roomIdx], H = room.map.length, W = room.map[0].length;
+      const S = { room: roomIdx, W, H, tiles: [], units: [], nextId: 1, turn: 1, moved: false, acted: false, undoable: false, undoUsed: false, undoPos: null, cd: 0,
+        waves: JSON.parse(JSON.stringify(room.waves || [])), incoming: null, exitOpen: false, dmg: 0, kills: 0, lost: false, won: false, ev: [] };
+      const enemies = [];
+      room.map.forEach((row, r) => {
+        S.tiles.push(row.split('').map((ch, c) => {
+          if (ch === 'S') S.units.unshift(L.unit(S, 'player', c, r, hp));
+          else if (CONFIG.chars[ch]) enemies.push([CONFIG.chars[ch], c, r]);
+          return '.#PTE'.includes(ch) ? ch : '#';
+        }));
+      });
+      for (const [k, c, r] of enemies) S.units.push(L.unit(S, k, c, r));
+      return S;
+    },
+    unit(S, kind, c, r, hp) {
+      const K = CONFIG.kinds[kind], max = kind === 'player' ? CONFIG.playerHp : K.hp;
+      return { id: S.nextId++, kind, c, r, hp: hp ?? max, max, alive: true, intent: null, stunned: false, facing: 2 };
+    },
+    clone(S) { const t = structuredClone(S); t.ev = []; return t; },
+    player: (S) => S.units[0],
+    tile(S, c, r) { if (c < 0 || r < 0) return 'W'; if (c >= S.W || r >= S.H) return '.'; return S.tiles[r][c]; },
+    unitAt(S, c, r) { return S.units.find((u) => u.alive && u.c === c && u.r === r) || null; },
+    enemies: (S) => S.units.filter((u) => u.alive && u.kind !== 'player'),
+    reach(S, u, max) {
+      const out = new Map(); out.set(key(u.c, u.r), { c: u.c, r: u.r, path: [] }); const q = [[u.c, u.r]];
+      while (q.length) {
+        const [c, r] = q.shift(), cur = out.get(key(c, r)); if (cur.path.length >= max) continue;
+        for (const [dx, dy] of DIRS) {
+          const nc = c + dx, nr = r + dy, k = key(nc, nr); if (out.has(k)) continue;
+          const t = L.tile(S, nc, nr); if (!standable(t) || t === 'T' || L.unitAt(S, nc, nr)) continue;
+          out.set(k, { c: nc, r: nr, path: [...cur.path, [nc, nr]] }); q.push([nc, nr]);
+        }
+      }
+      return out;
+    },
+    // --- skada, fall och knuff ---
+    damage(S, u, n, cause) {
+      if (!u.alive) return;
+      if (CONFIG.kinds[u.kind].armored && (cause === 'strike' || cause === 'attack')) { S.ev.push({ t: 'block', id: u.id }); return; }
+      u.hp = Math.max(0, u.hp - n); if (u.kind === 'player') S.dmg += n;
+      S.ev.push({ t: 'hit', id: u.id, n, hp: u.hp, cause, c: u.c, r: u.r });
+      if (u.hp <= 0) L.kill(S, u, 'die');
+    },
+    kill(S, u, how) {
+      u.alive = false; u.intent = null; S.ev.push({ t: how, id: u.id, c: u.c, r: u.r });
+      if (u.kind === 'player') S.lost = true; else S.kills++;
+    },
+    interrupt(S, u) { if (u.alive && u.intent) { u.intent = null; u.stunned = true; S.ev.push({ t: 'interrupt', id: u.id }); } },
+    push(S, u, d, dist) {
+      const [dx, dy] = DIRS[d], path = [];
+      for (let i = 0; i < dist; i++) {
+        const nc = u.c + dx, nr = u.r + dy, t = L.tile(S, nc, nr);
+        if (t === '.' && u.kind === 'player') { S.ev.push({ t: 'slide', id: u.id, path, bump: [nc, nr], d, ledge: true }); L.damage(S, u, 2, 'ledge'); return; }   // riddaren hakar fast i kanten
+        if (t === '.') { u.c = nc; u.r = nr; path.push([nc, nr]); S.ev.push({ t: 'slide', id: u.id, path, bump: null, d }); L.kill(S, u, 'fall'); return; }
+        if (t === 'P' || t === 'W') { S.ev.push({ t: 'slide', id: u.id, path, bump: [nc, nr], d }); L.damage(S, u, 1, 'impact'); L.interrupt(S, u); return; }
+        const o = L.unitAt(S, nc, nr);
+        if (o) { S.ev.push({ t: 'slide', id: u.id, path, bump: [nc, nr], d }); L.damage(S, u, 1, 'impact'); L.damage(S, o, 1, 'impact'); L.interrupt(S, u); L.interrupt(S, o); return; }
+        u.c = nc; u.r = nr; path.push([nc, nr]);
+        if (t === 'T') { S.ev.push({ t: 'slide', id: u.id, path, bump: null, d }); L.damage(S, u, 1, 'trap'); L.interrupt(S, u); return; }
+      }
+      if (path.length) S.ev.push({ t: 'slide', id: u.id, path, bump: null, d });
+    },
+    // --- spelarens drag ---
+    move(S, c, r) {
+      const P = S.units[0]; if (S.moved || S.won || S.lost) return false;
+      const dest = L.reach(S, P, CONFIG.moveRange).get(key(c, r)); if (!dest || !dest.path.length) return false;
+      S.undoPos = { c: P.c, r: P.r, facing: P.facing }; S.moved = true; S.undoable = true;
+      const last = dest.path.length > 1 ? { c: dest.path[dest.path.length - 2][0], r: dest.path[dest.path.length - 2][1] } : { c: P.c, r: P.r };
+      P.c = c; P.r = r; P.facing = dirTo(last, P);
+      S.ev.push({ t: 'move', id: P.id, path: dest.path });
+      if (S.exitOpen && S.tiles[r][c] === 'E') { S.won = true; S.ev.push({ t: 'descend', id: P.id }); }
+      return true;
+    },
+    undo(S) {
+      if (!S.undoable || S.undoUsed) return false;
+      const P = S.units[0]; P.c = S.undoPos.c; P.r = S.undoPos.r; P.facing = S.undoPos.facing;
+      S.moved = false; S.undoable = false; S.undoUsed = true; S.ev.push({ t: 'warp', id: P.id, c: P.c, r: P.r }); return true;
+    },
+    targets(S, ab) {
+      const P = S.units[0], out = []; if (S.acted || S.won || S.lost) return out;
+      if (ab === 'bash' || ab === 'slam') {
+        if (ab === 'slam' && S.cd > 0) return out;
+        DIRS.forEach(([dx, dy], d) => { const u = L.unitAt(S, P.c + dx, P.r + dy); if (u) out.push({ c: u.c, r: u.r, id: u.id, d }); });
+      } else if (ab === 'hook') {
+        DIRS.forEach(([dx, dy], d) => {
+          for (let k = 1; k <= CONFIG.hookRange; k++) {
+            const c = P.c + dx * k, r = P.r + dy * k, t = L.tile(S, c, r);
+            if (t === 'P' || t === 'W') break;
+            const u = L.unitAt(S, c, r); if (u) { if (k >= 2) out.push({ c, r, id: u.id, d, k }); break; }
+          }
+        });
+      }
+      return out;
+    },
+    act(S, ab, c, r) {
+      const P = S.units[0], list = L.targets(S, ab);
+      let tg = list.find((t) => t.c === c && t.r === r);
+      if (!tg && ab === 'slam' && list.length && c === P.c && r === P.r) tg = list[0];
+      if (!tg) return false;
+      S.acted = true; S.undoable = false;
+      if (ab === 'bash') {
+        const u = L.unitAt(S, c, r); P.facing = tg.d;
+        S.ev.push({ t: 'strike', id: P.id, at: [c, r] });
+        L.damage(S, u, 1, 'strike'); if (u.alive) L.push(S, u, tg.d, 2);
+      } else if (ab === 'hook') {
+        const u = L.unitAt(S, c, r); P.facing = tg.d;
+        S.ev.push({ t: 'hook', id: P.id, to: [c, r], target: u.id });
+        L.push(S, u, (tg.d + 2) % 4, Math.min(2, tg.k - 1));
+      } else if (ab === 'slam') {
+        S.ev.push({ t: 'slamP', id: P.id }); S.cd = CONFIG.slamCooldown + 1;
+        const hit = list.map((t) => ({ u: L.unitAt(S, t.c, t.r), d: t.d }));
+        for (const h of hit) { L.damage(S, h.u, 1, 'strike'); if (h.u.alive) L.push(S, h.u, h.d, 1); }
+      }
+      L.checkClear(S);
+      return true;
+    },
+    checkClear(S) {
+      if (L.enemies(S).length || S.exitOpen || S.incoming || S.lost) return;
+      if (S.waves.length) { S.incoming = S.waves.shift(); S.ev.push({ t: 'incoming' }); return; }
+      S.exitOpen = true; S.ev.push({ t: 'exit' });
+    },
+    // --- fiendernas avsikter ---
+    chargeTarget(S, u, c, r, d) {
+      const [dx, dy] = DIRS[d];
+      for (let i = 1; i < 30; i++) {
+        const nc = c + dx * i, nr = r + dy * i, t = L.tile(S, nc, nr); if (t === '.' || t === 'P' || t === 'W') return null;
+        const o = L.unitAt(S, nc, nr); if (o && o !== u) return o;
+      }
+      return null;
+    },
+    intentCells(S, u) {
+      if (!u.alive || !u.intent) return [];
+      if (u.kind === 'bulwark') { const d = u.intent.d, [dx, dy] = DIRS[d]; return [{ c: u.c + dx, r: u.r + dy, k: 'hit', d }]; }
+      if (u.kind === 'ram') {
+        const d = u.intent.d, [dx, dy] = DIRS[d], cells = []; let c = u.c, r = u.r;
+        for (let i = 0; i < 30; i++) {
+          const nc = c + dx, nr = r + dy, t = L.tile(S, nc, nr); if (t === '.') break;
+          if (t === 'P' || t === 'W') { cells.push({ c: nc, r: nr, k: 'crash', d }); break; }
+          if (L.unitAt(S, nc, nr)) { cells.push({ c: nc, r: nr, k: 'hit', d }); break; }
+          cells.push({ c: nc, r: nr, k: 'path', d }); c = nc; r = nr;
+        }
+        return cells;
+      }
+      if (u.kind === 'spire') {
+        const { c, r } = u.intent.at, cells = [{ c, r, k: 'hit' }];
+        DIRS.forEach(([dx, dy], d) => { const t = L.tile(S, c + dx, r + dy); if (t !== 'W' && t !== 'P' && !(c + dx >= S.W || r + dy >= S.H)) cells.push({ c: c + dx, r: r + dy, k: 'push', d }); });
+        return cells;
+      }
+      return [];
+    },
+    setIntent(S, u) {
+      const P = S.units[0]; u.intent = null; if (!P.alive) return;
+      if (u.kind === 'bulwark' && manh(u, P) === 1) { u.intent = { d: dirTo(u, P) }; u.facing = u.intent.d; }
+      if (u.kind === 'ram') for (let d = 0; d < 4; d++) { const t = L.chargeTarget(S, u, u.c, u.r, d); if (t && t.kind === 'player') { u.intent = { d }; u.facing = d; break; } }
+      if (u.kind === 'spire' && manh(u, P) >= 2) u.intent = { at: { c: P.c, r: P.r } };
+    },
+    moveAI(S, u) {
+      const K = CONFIG.kinds[u.kind]; if (!K.move) return;
+      const P = S.units[0], cells = [...L.reach(S, u, K.move).values()]; let pick = null;
+      if (u.kind === 'ram') {
+        for (const cell of cells) {
+          for (let d = 0; d < 4 && !pick; d++) { const t = L.chargeTarget(S, u, cell.c, cell.r, d); if (t && t.kind === 'player') pick = cell; }
+          if (pick) break;
+        }
+      }
+      if (u.kind === 'bulwark') pick = cells.find((cell) => manh(cell, P) === 1) || null;
+      if (!pick) { let best = Infinity; for (const cell of cells) { const m = manh(cell, P); if (m < best) { best = m; pick = cell; } } }
+      if (pick && pick.path.length) {
+        const prev = pick.path.length > 1 ? { c: pick.path[pick.path.length - 2][0], r: pick.path[pick.path.length - 2][1] } : { c: u.c, r: u.r };
+        u.c = pick.c; u.r = pick.r; u.facing = dirTo(prev, u);
+        S.ev.push({ t: 'move', id: u.id, path: pick.path });
+      }
+    },
+    initIntents(S) { for (const u of L.enemies(S)) L.setIntent(S, u); },
+    enemyIntent(S) {
+      const fresh = new Set();
+      for (const u of L.enemies(S)) u.stunned = false;
+      if (S.incoming) {
+        for (const [ch, c, r] of S.incoming) {
+          const o = L.unitAt(S, c, r);
+          if (o) { S.ev.push({ t: 'spawnBlocked', c, r }); L.damage(S, o, 1, 'impact'); continue; }
+          const u = L.unit(S, CONFIG.chars[ch], c, r); S.units.push(u); fresh.add(u.id);
+          S.ev.push({ t: 'spawn', id: u.id, kind: u.kind, c, r, hp: u.hp, max: u.max });
+        }
+        S.incoming = null;
+      }
+      for (const u of L.enemies(S)) {
+        if (!S.units[0].alive) break;
+        if (!fresh.has(u.id)) L.moveAI(S, u);
+        L.setIntent(S, u);
+      }
+      L.checkClear(S);
+    },
+    enemyExecute(S) {
+      for (const u of L.enemies(S)) {
+        if (!u.alive || !u.intent || S.lost) continue;
+        const it = u.intent; u.intent = null;
+        if (u.kind === 'bulwark') {
+          const [dx, dy] = DIRS[it.d], o = L.unitAt(S, u.c + dx, u.r + dy);
+          S.ev.push({ t: 'slamE', id: u.id, at: [u.c + dx, u.r + dy] }); if (o) L.damage(S, o, 2, 'attack');
+        } else if (u.kind === 'ram') {
+          const d = it.d, [dx, dy] = DIRS[d], path = []; let hit = null, crash = null;
+          for (let i = 0; i < 30; i++) {
+            const nc = u.c + dx, nr = u.r + dy, t = L.tile(S, nc, nr); if (t === '.') break;
+            if (t === 'P' || t === 'W') { crash = [nc, nr]; break; }
+            const o = L.unitAt(S, nc, nr); if (o) { hit = o; break; }
+            u.c = nc; u.r = nr; path.push([nc, nr]);
+          }
+          S.ev.push({ t: 'charge', id: u.id, path, hit: hit ? [hit.c, hit.r] : crash, d });
+          if (hit) { L.damage(S, hit, 2, 'attack'); if (hit.alive) L.push(S, hit, d, 1); }
+          if (crash) L.damage(S, u, 1, 'impact');
+          if (u.alive && path.length && L.tile(S, u.c, u.r) === 'T') L.damage(S, u, 1, 'trap');
+        } else if (u.kind === 'spire') {
+          const { c, r } = it.at; S.ev.push({ t: 'shell', id: u.id, at: [c, r] });
+          const o = L.unitAt(S, c, r); if (o) L.damage(S, o, 1, 'attack');
+          const near = DIRS.map(([dx, dy], d) => ({ u: L.unitAt(S, c + dx, r + dy), d })).filter((x) => x.u);
+          for (const n of near) if (n.u.alive) L.push(S, n.u, n.d, 1);
+        }
+      }
+      L.checkClear(S);
+    },
+    startPlayerTurn(S) { S.turn++; S.moved = S.acted = S.undoable = S.undoUsed = false; if (S.cd > 0) S.cd--; },
+  };
+  return L;
+})();
+
+/* =====================================================================
+   SCEN – renderare, kamera, ljus och efterbehandling (bloom)
+   ===================================================================== */
+const { M, G, tex } = ASSETS;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = tex.bg;
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 200);
+camera.position.copy(CONFIG.camDir).multiplyScalar(CONFIG.camDist); camera.lookAt(0, 0, 0);
+const hemi = new THREE.HemisphereLight(0x8ea4cc, 0x1d1511, 1.15); scene.add(hemi);
+const keyLight = new THREE.DirectionalLight(0xc8d6f0, 1.9); keyLight.position.set(-4, 10, 6);
+keyLight.castShadow = true; keyLight.shadow.mapSize.set(1024, 1024);
+Object.assign(keyLight.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
+keyLight.shadow.bias = -0.0006; keyLight.shadow.normalBias = 0.02;
+scene.add(keyLight, keyLight.target);
+const rimLight = new THREE.DirectionalLight(0xff9a5a, 0.12); rimLight.position.set(3, 1.5, 6); scene.add(rimLight);
+const lanternLight = new THREE.PointLight(0xffa452, 3, 4.5, 1.4);
+const exitLight = new THREE.PointLight(0xffb060, 0, 4.5, 1.4); scene.add(exitLight);
+const emberLights = [new THREE.PointLight(0xff5a1a, 40, 9, 1.3), new THREE.PointLight(0xff7a2a, 30, 9, 1.3)];
+emberLights[0].position.set(0.5, -5, 2.5); emberLights[1].position.set(2.5, -5.5, 0.5); scene.add(...emberLights);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.55, 0.85);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+
+/* =====================================================================
+   PARTICLES – glöd som stiger ur avgrunden, gnistor, damm, skräp, ringar
+   ===================================================================== */
+const PART = (() => {
+  const N = 1200, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), size = new Float32Array(N);
+  const vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N), grav = new Float32Array(N), drag = new Float32Array(N), base = new Float32Array(N * 4), bsize = new Float32Array(N);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('col', new THREE.BufferAttribute(col, 4)); geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { scale: { value: 60 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute float size; attribute vec4 col; varying vec4 vC; uniform float scale; void main(){ vC=col; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=size*scale; }',
+    fragmentShader: 'varying vec4 vC; void main(){ float d=length(gl_PointCoord-0.5); float a=smoothstep(0.5,0.0,d); gl_FragColor=vec4(vC.rgb*a*vC.a, a*vC.a); }',
+  });
+  const points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 5; scene.add(points);
+  let next = 0;
+  for (let i = 0; i < N; i++) pos[i * 3 + 1] = -999;
+  function emit(x, y, z, vx, vy, vz, l, s, r, g, b, a = 1, gr = 0, dr = 0) {
+    const i = next; next = (next + 1) % N;
+    pos.set([x, y, z], i * 3); vel.set([vx, vy, vz], i * 3); life[i] = max[i] = l; bsize[i] = s; base.set([r, g, b, a], i * 4); grav[i] = gr; drag[i] = dr;
+  }
+  const R = Math.random;
+  return {
+    mat, emit,
+    sparks(x, y, z, n = 18, hue = [1, 0.6, 0.2], speed = 3) { for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, s = speed * (0.4 + R()); emit(x, y, z, Math.cos(a) * s, 1 + R() * speed, Math.sin(a) * s, 0.35 + R() * 0.4, 0.06 + R() * 0.05, hue[0], hue[1], hue[2], 1.6, -9, 1.5); } },
+    dust(x, z, n = 14, s0 = 1.6) { for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, s = s0 * (0.5 + R() * 0.6); emit(x + Math.cos(a) * 0.2, 0.05, z + Math.sin(a) * 0.2, Math.cos(a) * s, 0.3 + R() * 0.5, Math.sin(a) * s, 0.5 + R() * 0.4, 0.16 + R() * 0.1, 0.35, 0.4, 0.5, 0.45, 0, 3.5); } },
+    fire(x, y, z, n = 24) { for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, s = R() * 1.2; emit(x + Math.cos(a) * 0.25, y, z + Math.sin(a) * 0.25, Math.cos(a) * s, 1.5 + R() * 2.2, Math.sin(a) * s, 0.4 + R() * 0.5, 0.12 + R() * 0.1, 1, 0.45 + R() * 0.3, 0.12, 1.3, 0, 2); } },
+    update(dt) {
+      for (let i = 0; i < N; i++) {
+        if (life[i] <= 0) { if (col[i * 4 + 3] !== 0) { col[i * 4 + 3] = 0; pos[i * 3 + 1] = -999; } continue; }
+        life[i] -= dt; const k = Math.max(0, life[i] / max[i]), dd = Math.max(0, 1 - drag[i] * dt);
+        vel[i * 3] *= dd; vel[i * 3 + 1] = vel[i * 3 + 1] * dd + grav[i] * dt; vel[i * 3 + 2] *= dd;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        col[i * 4] = base[i * 4]; col[i * 4 + 1] = base[i * 4 + 1]; col[i * 4 + 2] = base[i * 4 + 2];
+        col[i * 4 + 3] = base[i * 4 + 3] * Math.min(1, k * 2.5) * Math.min(1, (1 - k) * 12 + 0.2);
+        size[i] = bsize[i] * (0.5 + 0.5 * k);
+      }
+      geo.attributes.position.needsUpdate = geo.attributes.col.needsUpdate = geo.attributes.size.needsUpdate = true;
+    },
+  };
+})();
+
+// Skräp (små rostiga bitar) och chockvågsringar, i pooler
+const DEBRIS = (() => {
+  const list = [], geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+  for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(geo, i % 3 ? M.rust : M.brass); m.visible = false; m.castShadow = true; scene.add(m); list.push({ m, v: new THREE.Vector3(), s: new THREE.Vector3(), life: 0 }); }
+  let next = 0;
+  return {
+    burst(x, y, z, n = 10) {
+      for (let i = 0; i < n; i++) {
+        const d = list[next]; next = (next + 1) % list.length; const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 2.5;
+        d.m.position.set(x, y, z); d.v.set(Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s); d.s.set(Math.random() * 10, Math.random() * 10, 0); d.life = 1.4; d.m.visible = true; d.m.scale.setScalar(0.6 + Math.random());
+      }
+    },
+    update(dt) {
+      for (const d of list) {
+        if (d.life <= 0) continue; d.life -= dt; d.v.y -= 12 * dt; d.m.position.addScaledVector(d.v, dt);
+        const S = GAME.S;
+        if (S && d.m.position.y < 0.06 && d.m.position.y > -0.3 && d.v.y < 0) {
+          const c = Math.round(d.m.position.x + (S.W - 1) / 2), r = Math.round(d.m.position.z + (S.H - 1) / 2);
+          if (GRID.standable(GRID.tile(S, c, r)) || GRID.tile(S, c, r) === 'P') { d.m.position.y = 0.06; d.v.y *= -0.35; d.v.x *= 0.6; d.v.z *= 0.6; }
+        }
+        d.m.rotation.x += d.s.x * dt; d.m.rotation.y += d.s.y * dt;
+        if (d.life < 0.4) d.m.scale.multiplyScalar(Math.max(0, 1 - dt * 4));
+        if (d.life <= 0) d.m.visible = false;
+      }
+    },
+  };
+})();
+const RINGS = (() => {
+  const list = [], geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex.shock, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffa050 })); m.visible = false; m.renderOrder = 4; scene.add(m); list.push({ m, t: 0, dur: 1, s0: 0, s1: 1 }); }
+  let next = 0;
+  return {
+    spawn(x, y, z, color = 0xffa050, s0 = 0.3, s1 = 2.6, dur = 0.45) { const r = list[next]; next = (next + 1) % list.length; Object.assign(r, { t: 0, dur, s0, s1 }); r.m.material.color.set(color); r.m.position.set(x, y, z); r.m.visible = true; },
+    update(dt) { for (const r of list) { if (!r.m.visible) continue; r.t += dt; const k = r.t / r.dur; if (k >= 1) { r.m.visible = false; continue; } const e = 1 - (1 - k) ** 3; r.m.scale.setScalar(r.s0 + (r.s1 - r.s0) * e); r.m.material.opacity = 1 - k; } },
+  };
+})();
+
+/* =====================================================================
+   ENTITIES – figurerna byggda av primitiver: mässingsriddaren och
+   konstruktionerna (sköldkub, murbräcka med kil och horn, bågspira)
+   ===================================================================== */
+const ENT = (() => {
+  const C = {}; const geo = (k, f) => C[k] || (C[k] = f());
+  function part(k, f, mat, x, y, z, parent) { const m = new THREE.Mesh(geo(k, f), mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }
+  function gear(r, th, mat, parent) {
+    const g = new THREE.Group(); parent.add(g);
+    part('gear' + r, () => new THREE.CylinderGeometry(r, r, th, 14), mat, 0, 0, 0, g);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2, t = part('tooth' + r, () => new THREE.BoxGeometry(r * 0.36, th, r * 0.36), mat, Math.cos(a) * r, 0, Math.sin(a) * r, g); t.rotation.y = -a; }
+    part('hub' + r, () => new THREE.CylinderGeometry(r * 0.35, r * 0.35, th * 1.6, 10), M.iron, 0, 0, 0, g);
+    return g;
+  }
+  function knight(mats) {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const { bronze, iron, brass } = mats;
+    for (const s of [-1, 1]) {
+      part('kLeg', () => new THREE.BoxGeometry(0.11, 0.24, 0.13), iron, s * 0.08, 0.12, 0, body);
+      part('kFoot', () => new THREE.BoxGeometry(0.13, 0.06, 0.19), bronze, s * 0.08, 0.03, 0.03, body);
+      part('kPaul', () => new THREE.SphereGeometry(0.1, 12, 8), bronze, s * 0.21, 0.58, 0, body);
+      part('kArm', () => new THREE.BoxGeometry(0.08, 0.22, 0.09), iron, s * 0.24, 0.44, 0, body);
+    }
+    part('kHip', () => new THREE.CylinderGeometry(0.16, 0.14, 0.1, 12), iron, 0, 0.27, 0, body);
+    part('kTorso', () => new THREE.CylinderGeometry(0.2, 0.16, 0.3, 14), bronze, 0, 0.44, 0, body);
+    part('kBelt', () => new THREE.CylinderGeometry(0.205, 0.205, 0.045, 14), brass, 0, 0.31, 0, body);
+    part('kHelm', () => new THREE.SphereGeometry(0.18, 18, 14), bronze, 0, 0.77, 0, body);
+    part('kRim', () => new THREE.TorusGeometry(0.175, 0.022, 6, 22), brass, 0, 0.71, 0, body).rotation.x = Math.PI / 2;
+    const visor = part('kVisor', () => new THREE.BoxGeometry(0.2, 0.035, 0.08), M.visor, 0, 0.77, 0.14, body); visor.castShadow = false;
+    part('kCrest', () => new THREE.BoxGeometry(0.035, 0.09, 0.26), brass, 0, 0.94, -0.01, body);
+    part('kShield', () => new RoundedBoxGeometry(0.06, 0.36, 0.3, 2, 0.02), brass, -0.31, 0.42, 0.06, body);
+    part('kBoss', () => new THREE.SphereGeometry(0.05, 10, 8), bronze, -0.345, 0.42, 0.06, body);
+    const lan = new THREE.Group(); lan.position.set(0.31, 0.3, 0.1); body.add(lan);
+    part('kLanTop', () => new THREE.CylinderGeometry(0.03, 0.065, 0.05, 8), brass, 0, 0.09, 0, lan);
+    part('kLanBot', () => new THREE.CylinderGeometry(0.065, 0.06, 0.03, 8), brass, 0, -0.07, 0, lan);
+    part('kLanCore', () => new THREE.SphereGeometry(0.05, 10, 8), M.lantern, 0, 0.01, 0, lan).castShadow = false;
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; part('kLanPost', () => new THREE.BoxGeometry(0.012, 0.15, 0.012), iron, Math.cos(a) * 0.055, 0.01, Math.sin(a) * 0.055, lan); }
+    part('kLanRing', () => new THREE.TorusGeometry(0.03, 0.008, 4, 10), brass, 0, 0.14, 0, lan);
+    lan.add(lanternLight); lanternLight.position.set(0.12, 0.05, 0.12);
+    const g = gear(0.1, 0.03, brass, body); g.position.set(0, 0.47, -0.2); g.rotation.x = Math.PI / 2;
+    return { root, body, gears: [g], spin: [] };
+  }
+  function bulwark(mats) {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const { rust, iron, brass } = mats;
+    for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) part('bLeg', () => new THREE.BoxGeometry(0.15, 0.12, 0.15), iron, x, 0.06, z, body);
+    part('bBody', () => new RoundedBoxGeometry(0.62, 0.52, 0.6, 2, 0.05), rust, 0, 0.36, 0, body);
+    part('bTop', () => new THREE.BoxGeometry(0.5, 0.06, 0.48), iron, 0, 0.64, 0, body);
+    part('bVent', () => new THREE.CylinderGeometry(0.06, 0.07, 0.14, 8), brass, 0.14, 0.72, -0.12, body);
+    part('bShield', () => new RoundedBoxGeometry(0.7, 0.38, 0.07, 1, 0.02), brass, 0, 0.3, 0.33, body);
+    for (const [x, y] of [[-0.28, 0.17], [0.28, 0.17], [-0.28, 0.43], [0.28, 0.43], [0, 0.3]]) part('bRivet', () => new THREE.SphereGeometry(0.03, 6, 5), iron, x, y, 0.37, body);
+    for (const s of [-1, 1]) part('bEye', () => new THREE.BoxGeometry(0.1, 0.05, 0.03), M.eye, s * 0.13, 0.55, 0.3, body).castShadow = false;
+    const gs = [-1, 1].map((s) => { const g = gear(0.13, 0.04, brass, body); g.position.set(s * 0.33, 0.38, -0.05); g.rotation.z = Math.PI / 2; return g; });
+    return { root, body, gears: gs, spin: [] };
+  }
+  function ram(mats) {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const { rust, iron, brass } = mats;
+    const wedge = part('rWedge', () => {
+      const s = new THREE.Shape(); s.moveTo(-0.34, 0); s.lineTo(0.36, 0); s.lineTo(0.36, 0.1); s.lineTo(-0.16, 0.5); s.lineTo(-0.34, 0.5); s.closePath();
+      return new THREE.ExtrudeGeometry(s, { depth: 0.46, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 1 }).translate(0, 0, -0.23).rotateY(-Math.PI / 2);
+    }, rust, 0, 0.12, 0, body);   // kilens spets pekar framåt (+z)
+    part('rPlate', () => new THREE.BoxGeometry(0.46, 0.05, 0.3), iron, 0, 0.37, 0.2, body).rotation.x = 0.66;
+    part('rCollar', () => new THREE.CylinderGeometry(0.1, 0.12, 0.08, 10).rotateX(Math.PI / 2), brass, 0, 0.2, 0.42, body);
+    part('rSpike', () => new THREE.ConeGeometry(0.09, 0.34, 10).rotateX(Math.PI / 2), brass, 0, 0.2, 0.62, body);
+    for (const s of [-1, 1]) {
+      const h = part('rHorn', () => new THREE.ConeGeometry(0.06, 0.34, 8), brass, s * 0.2, 0.7, -0.2, body); h.rotation.set(0.9, 0, -s * 0.5);
+      const e = part('rEye', () => new THREE.BoxGeometry(0.1, 0.035, 0.04), M.eye, s * 0.11, 0.52, 0.0, body); e.castShadow = false; e.rotation.x = 0.66;
+      for (const z of [-0.18, 0.18]) { const w = part('rWheel', () => new THREE.CylinderGeometry(0.11, 0.11, 0.07, 12), iron, s * 0.28, 0.12, z, body); w.rotation.z = Math.PI / 2; }
+    }
+    part('rPipe', () => new THREE.CylinderGeometry(0.04, 0.05, 0.22, 8), iron, 0, 0.66, -0.26, body);
+    const g = gear(0.09, 0.03, brass, body); g.position.set(0, 0.42, -0.32); g.rotation.x = Math.PI / 2;
+    return { root, body, gears: [g], spin: [] };
+  }
+  function spire(mats) {
+    const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+    const { rust, iron, brass } = mats;
+    part('sBase', () => new THREE.CylinderGeometry(0.3, 0.36, 0.18, 6), rust, 0, 0.09, 0, body);
+    part('sCol', () => new THREE.CylinderGeometry(0.11, 0.19, 0.5, 6), iron, 0, 0.43, 0, body);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2, f = part('sFin', () => new THREE.BoxGeometry(0.04, 0.4, 0.2), rust, Math.cos(a) * 0.17, 0.32, Math.sin(a) * 0.17, body); f.rotation.y = -a; }
+    part('sCone', () => new THREE.ConeGeometry(0.15, 0.46, 6), brass, 0, 1.0, 0, body);
+    part('sCore', () => new THREE.SphereGeometry(0.1, 14, 10), M.core, 0, 0.72, 0, body).castShadow = false;
+    const ring = part('sRing', () => new THREE.TorusGeometry(0.25, 0.025, 6, 22), brass, 0, 0.72, 0, body); ring.rotation.x = Math.PI / 2;
+    return { root, body, gears: [], spin: [ring] };
+  }
+  const BUILD = { player: knight, bulwark, ram, spire };
+  return {
+    make(u) {
+      const mats = { bronze: M.bronze.clone(), iron: M.iron.clone(), brass: M.brass.clone(), rust: M.rust.clone() };
+      const o = BUILD[u.kind](mats); o.kind = u.kind; o.id = u.id; o.mats = Object.values(mats);
+      o.flash = 0; o.squash = 0; o.yaw = ((2 - u.facing) * Math.PI) / 2; o.yawT = o.yaw;
+      const hb = new THREE.Mesh(G.hitbox, M.hitbox); hb.userData.id = u.id; o.root.add(hb); o.hitbox = hb;
+      // HP-stavar och ordningsmärke ovanför figuren
+      const K = CONFIG.kinds[u.kind];
+      o.pips = new THREE.Group(); o.pips.position.y = K.height + 0.2; o.root.add(o.pips); o.pipMeshes = [];
+      const on = u.kind === 'player' ? 0x7fe6ff : u.kind === 'bulwark' ? 0xffb050 : 0xff5a3a;
+      for (let i = 0; i < u.max; i++) {
+        const m = new THREE.Mesh(G.pip, new THREE.MeshBasicMaterial({ color: on, depthTest: false, transparent: true }));
+        m.position.x = (i - (u.max - 1) / 2) * 0.15; m.renderOrder = 20; m.userData.on = on; o.pips.add(m); o.pipMeshes.push(m);
+      }
+      o.badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.badges[0], depthTest: false, transparent: true }));
+      o.badge.scale.setScalar(0.3); o.badge.position.y = K.height + 0.48; o.badge.renderOrder = 21; o.badge.visible = false; o.root.add(o.badge);
+      o.root.traverse((m) => { if (m.isMesh && m !== hb) m.castShadow = m.castShadow !== false; });
+      return o;
+    },
+  };
+})();
+
+/* =====================================================================
+   VIEW – bygger rummet (plattor, pelare, fällor, utgång, väggar, avgrund)
+   och håller figurernas meshar i takt med logiken
+   ===================================================================== */
+const VIEW = {
+  group: null, units: {}, hitboxes: [], traps: {}, exit: null, mists: [], abyss: null, ambient: 0, chain: null,
+  wx(c) { return c - (GAME.S.W - 1) / 2; }, wz(r) { return r - (GAME.S.H - 1) / 2; },
+  build(S) {
+    if (this.group) { scene.remove(this.group); this.group.traverse((m) => { if (m.material && m.material.userData.own) m.material.dispose(); }); }
+    this.group = new THREE.Group(); scene.add(this.group); this.units = {}; this.traps = {}; this.exit = null; this.hitboxes = [];
+    const R = rng(S.room * 97 + 5), grp = this.group;
+    const add = (geo, mat, x, y, z, cast = true, recv = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; grp.add(m); return m; };
+    for (let r = 0; r < S.H; r++) for (let c = 0; c < S.W; c++) {
+      const t = S.tiles[r][c]; if (t === '.') continue;
+      const x = this.wx(c), z = this.wz(r);
+      const top = add(G.top, t === 'T' ? M.trap : t === 'E' ? M.exit : M.stone[(c * 7 + r * 13 + S.room) % 4], x, 0, z, false, true);
+      if (t === '#' || t === 'P') top.rotation.y = ((c * 3 + r * 5) % 4) * Math.PI / 2;
+      const edge = GRID.tile(S, c + 1, r) === '.' || GRID.tile(S, c, r + 1) === '.';
+      const col = add(G.col, M.rock, x + (R() - 0.5) * 0.04, -0.3, z + (R() - 0.5) * 0.04, false, false); col.scale.y = 1.4 + R() * 2.6 + (edge ? 0.8 : 1.6);
+      if (t === 'P') this.pillar(x, z, add);
+      if (t === 'T') this.trap(c, r, x, z);
+      if (t === 'E') this.exitStair(x, z, add);
+    }
+    // Bakväggar längs rad 0 och kolumn 0 (som i concept art-bilden), med mässingsstolpar
+    const wallH = 1.3, wallGeoZ = new THREE.BoxGeometry(1.0, wallH + 4, 0.45).translate(0, (wallH - 4) / 2, 0), wallGeoX = new THREE.BoxGeometry(0.45, wallH + 4, 1.0).translate(0, (wallH - 4) / 2, 0);
+    const capZ = new THREE.BoxGeometry(1.02, 0.08, 0.5), capX = new THREE.BoxGeometry(0.5, 0.08, 1.02), post = new THREE.BoxGeometry(0.24, wallH + 0.35, 0.24), postCap = new THREE.BoxGeometry(0.34, 0.12, 0.34);
+    const wallM = M.wall;
+    const posts = [];
+    for (let c = 0; c < S.W; c++) if (S.tiles[0][c] !== '.') {
+      const x = this.wx(c), z = this.wz(0) - 0.5 - 0.225;
+      add(wallGeoZ, wallM, x, 0, z, true, true); add(capZ, M.trim, x, wallH + 0.04, z);
+      if (c % 3 === 0 || c === S.W - 1 || S.tiles[0][c + 1] === '.') posts.push([x + (c === S.W - 1 || S.tiles[0][c + 1] === '.' ? 0.5 : -0.5), z]);
+    }
+    for (let r = 0; r < S.H; r++) if (S.tiles[r][0] !== '.') {
+      const x = this.wx(0) - 0.5 - 0.225, z = this.wz(r);
+      add(wallGeoX, wallM, x, 0, z, true, true); add(capX, M.trim, x, wallH + 0.04, z);
+      if (r % 3 === 0 || r === S.H - 1 || S.tiles[r + 1][0] === '.') posts.push([x, z + (r === S.H - 1 || S.tiles[r + 1][0] === '.' ? 0.5 : -0.5)]);
+    }
+    if (S.tiles[0][0] !== '.') { const x = this.wx(0) - 0.725, z = this.wz(0) - 0.725; add(new THREE.BoxGeometry(0.45, wallH + 4, 0.45).translate(0, (wallH - 4) / 2, 0), wallM, x, 0, z); posts.push([x, z]); }
+    for (const [x, z] of posts) { add(post, M.trim, x, (wallH + 0.35) / 2 - 0.05, z); add(postCap, M.brass, x, wallH + 0.36, z); }
+    // Avgrunden: glöd långt ner och dimma kring pelarna
+    const size = Math.max(S.W, S.H) + 14;
+    this.abyss = add(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex.glow, color: 0xff5a1a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }), 0, -8, 0, false, false);
+    this.abyss.material.userData.own = true;
+    this.mists = [];
+    [[-2.2, 0.1], [-3.4, 0.16], [-4.8, 0.22]].forEach(([y, o], i) => {
+      const m = add(new THREE.PlaneGeometry(size * 0.9, size * 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex.mist, color: 0x3a4862, transparent: true, depthWrite: false, opacity: o }), 0, y, 0, false, false);
+      m.material.userData.own = true; m.userData.spin = (i % 2 ? -1 : 1) * 0.01; m.renderOrder = 1; this.mists.push(m);
+    });
+    // kedja till mässingskroken
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 6).rotateX(Math.PI / 2).translate(0, 0, 0.5), M.brass); chain.visible = false; grp.add(chain); this.chain = chain;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6).rotateX(Math.PI / 2), M.brass); tip.position.z = 1; chain.add(tip);
+    // skal från bågspiran
+    this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), M.core); this.shell.visible = false; grp.add(this.shell);
+    for (const u of S.units) if (u.alive) this.ensure(u);
+    this.sync(S);
+  },
+  pillar(x, z, add) {
+    add(this.geo('pBase', () => new THREE.BoxGeometry(0.66, 0.14, 0.66)), M.brass, x, 0.07, z);
+    add(this.geo('pBody', () => new THREE.BoxGeometry(0.5, 1.25, 0.5)), M.obsidian, x, 0.76, z);
+    add(this.geo('pBand', () => new THREE.BoxGeometry(0.54, 0.06, 0.54)), M.brass, x, 0.92, z);
+    add(this.geo('pCap', () => new THREE.BoxGeometry(0.64, 0.14, 0.64)), M.brass, x, 1.43, z);
+    add(this.geo('pTop', () => new THREE.BoxGeometry(0.5, 0.06, 0.5)), M.brass, x, 1.53, z);
+  },
+  geoCache: {}, geo(k, f) { return this.geoCache[k] || (this.geoCache[k] = f()); },
+  trap(c, r, x, z) {
+    const g = new THREE.Group(); g.position.set(x, -0.25, z); this.group.add(g);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const m = new THREE.Mesh(this.geo('spike', () => new THREE.ConeGeometry(0.05, 0.26, 6).translate(0, 0.13, 0)), M.spike); m.position.set((i - 1) * 0.22, 0, (j - 1) * 0.22); m.castShadow = true; g.add(m); }
+    this.traps[GRID.key(c, r)] = { g, t: 0 };
+  },
+  exitStair(x, z, add) {
+    const bars = [];
+    for (let i = 0; i < 3; i++) bars.push(add(this.geo('bar', () => new THREE.BoxGeometry(0.8, 0.06, 0.08)), M.brass, x, 0.04, z + (i - 1) * 0.24));
+    const beam = add(this.geo('beam', () => new THREE.CylinderGeometry(0.36, 0.44, 2.2, 20, 1, true).translate(0, 1.1, 0)), new THREE.MeshBasicMaterial({ map: tex.beam, color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0 }), x, 0, z, false, false);
+    beam.material.userData.own = true; beam.visible = false;
+    this.exit = { bars, beam, open: 0, x, z };
+    exitLight.position.set(x, 0.8, z); exitLight.intensity = 0;
+  },
+  ensure(u) {
+    if (this.units[u.id]) return this.units[u.id];
+    const o = ENT.make(u); o.root.scale.setScalar(1.22); this.group.add(o.root); this.units[u.id] = o; o.root.position.set(this.wx(u.c), 0, this.wz(u.r)); return o;
+  },
+  setHp(id, hp) { const o = this.units[id]; if (!o) return; o.pipMeshes.forEach((m, i) => m.material.color.set(i < hp ? m.userData.on : 0x241a18)); },
+  sync(S) {
+    this.hitboxes = []; let order = 0;
+    for (const u of S.units) {
+      const o = this.units[u.id];
+      if (!u.alive) { if (o) o.root.visible = false; continue; }
+      const v = this.ensure(u); v.root.visible = true; v.root.position.set(this.wx(u.c), 0, this.wz(u.r)); v.root.rotation.set(0, 0, 0); v.root.scale.setScalar(1.22);
+      v.yawT = ((2 - u.facing) * Math.PI) / 2;
+      this.setHp(u.id, u.hp); this.hitboxes.push(v.hitbox);
+      if (u.kind !== 'player') {
+        if (u.intent) { v.badge.material.map = tex.badges[Math.min(order, 7)]; v.badge.visible = true; order++; }
+        else if (u.stunned) { v.badge.material.map = tex.stun; v.badge.visible = true; }
+        else v.badge.visible = false;
+        v.badge.material.needsUpdate = true;
+      }
+    }
+  },
+  screenPos(x, y, z) { const v = new THREE.Vector3(x, y, z).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
+  update(dt, t) {
+    const S = GAME.S; if (!S || !this.group) return;
+    for (const id in this.units) {
+      const o = this.units[id]; if (!o.root.visible) continue;
+      let dy = o.yawT - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.yaw += dy * (1 - Math.exp(-dt * 12)); o.body.rotation.y = o.yaw;
+      o.squash = Math.max(0, o.squash - dt * 5); const sq = Math.sin(o.squash * Math.PI) * 0.18;
+      o.body.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      o.body.position.y = o.kind === 'spire' ? Math.sin(t * 1.6 + o.id) * 0.02 : Math.max(0, Math.sin(t * 2.2 + o.id * 1.7)) * 0.012;
+      o.gears.forEach((g, i) => { g.rotation.y += dt * (i % 2 ? -1.4 : 1.4); });
+      o.spin.forEach((g) => { g.rotation.z += dt * 1.8; g.position.y = 0.72 + Math.sin(t * 2 + o.id) * 0.05; });
+      if (o.flash > 0) { o.flash = Math.max(0, o.flash - dt * 5); }
+      const f = o.flash; o.mats.forEach((m) => m.emissive.setRGB(f * 1.6, f * 1.2, f));
+      o.pips.quaternion.copy(camera.quaternion);
+    }
+    lanternLight.intensity = 3 + Math.sin(t * 13) * 0.25 + Math.sin(t * 7.3) * 0.3;
+    emberLights[0].intensity = 40 + Math.sin(t * 3.1) * 8 + Math.sin(t * 7.7) * 5; emberLights[1].intensity = 30 + Math.sin(t * 2.3 + 1) * 7;
+    M.trap.emissiveIntensity = 1.0 + Math.sin(t * 3) * 0.3; M.obsidian.emissiveIntensity = 0.6 + Math.sin(t * 1.7) * 0.18;
+    if (this.abyss) this.abyss.material.opacity = 0.5 + Math.sin(t * 0.9) * 0.08;
+    this.mists.forEach((m) => { m.rotation.y += dt * m.userData.spin; });
+    for (const k in this.traps) { const tr = this.traps[k]; if (tr.t > 0) { tr.t = Math.max(0, tr.t - dt); const e = tr.t > 0.7 ? (1 - tr.t) / 0.3 : tr.t / 0.7; tr.g.position.y = -0.25 + Math.min(1, e) * 0.32; } }
+    if (this.exit) {
+      const target = S.exitOpen ? 1 : 0, ex = this.exit; ex.open += (target - ex.open) * (1 - Math.exp(-dt * 3));
+      ex.bars.forEach((b, i) => { b.position.x = ex.x + (i - 1) * ex.open * 0.45; b.position.y = 0.04 - ex.open * 0.2; b.visible = ex.open < 0.97; });
+      M.exit.emissiveIntensity = 0.25 + ex.open * (1.6 + Math.sin(t * 3) * 0.3);
+      ex.beam.visible = ex.open > 0.02; ex.beam.material.opacity = ex.open * (0.32 + Math.sin(t * 2.4) * 0.08);
+      exitLight.intensity = ex.open * (6 + Math.sin(t * 4) * 1);
+      if (ex.open > 0.5 && Math.random() < dt * 14) PART.emit(ex.x + (Math.random() - 0.5) * 0.6, 0.05, ex.z + (Math.random() - 0.5) * 0.6, 0, 0.8 + Math.random() * 0.8, 0, 1.4, 0.07, 1, 0.75, 0.35, 1.2, 0, 0.2);
+    }
+    // glöd som stiger ur avgrunden
+    this.ambient += dt * 22;
+    while (this.ambient > 1) {
+      this.ambient--; const ext = Math.max(S.W, S.H) / 2 + 2.5;
+      PART.emit((Math.random() * 2 - 1) * ext, -6 + Math.random() * 3, (Math.random() * 2 - 1) * ext, (Math.random() - 0.5) * 0.3, 0.7 + Math.random() * 0.9, (Math.random() - 0.5) * 0.3, 4 + Math.random() * 4, 0.05 + Math.random() * 0.06, 1, 0.45 + Math.random() * 0.3, 0.12, 1.2, 0, 0.05);
+    }
+  },
+};
+
+/* =====================================================================
+   TELEGRAPH – glödande markeringar på golvet: fiendernas avsikter (röd/orange),
+   rörelse (cyan), mål för förmågor (bärnsten) och förhandsvisning (vit)
+   ===================================================================== */
+const TELE = {
+  group: new THREE.Group(), pools: {}, idx: {}, dirty: true, hidden: false, mats: {},
+  init() {
+    scene.add(this.group);
+    const mk = (map, color, opacity = 1, add = true) => new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false });
+    this.mats = {
+      hit: mk(tex.frame, new THREE.Color(0xff2a14).multiplyScalar(1.6)), hitHot: mk(tex.frame, new THREE.Color(0xff5a30).multiplyScalar(2.4)),
+      path: mk(tex.arrow, new THREE.Color(0xff8a20).multiplyScalar(1.4)), push: mk(tex.arrow, new THREE.Color(0xffa040).multiplyScalar(1.3)),
+      dot: mk(tex.dot, new THREE.Color(0xff7a30).multiplyScalar(1.5)),
+      move: mk(tex.soft, 0x30c8ff, 0.42), moveHot: mk(tex.frame, new THREE.Color(0x80eaff).multiplyScalar(1.5)), pathDot: mk(tex.dot, 0x9af0ff, 0.9),
+      target: mk(tex.frame, new THREE.Color(0xffc040).multiplyScalar(1.5)),
+      pv: mk(tex.frame, new THREE.Color(0xffffff).multiplyScalar(1.2)), pvArrow: mk(tex.arrow, 0xffffff, 0.9), skull: mk(tex.skull, new THREE.Color(0xff6040).multiplyScalar(1.6)),
+      spawn: mk(tex.ring, new THREE.Color(0xffb040).multiplyScalar(1.5)), hover: mk(tex.frame, 0xffffff, 0.35),
+    };
+  },
+  begin() { for (const k in this.pools) { this.pools[k].forEach((m) => { m.visible = false; }); this.idx[k] = 0; } },
+  place(type, x, z, rot = 0, y = 0.012, s = 1) {
+    const pool = this.pools[type] || (this.pools[type] = []), i = this.idx[type] || 0;
+    let m = pool[i];
+    if (!m) { m = new THREE.Mesh(type === 'dot' || type === 'pathDot' ? G.small : G.plane, this.mats[type]); m.renderOrder = 3; this.group.add(m); pool.push(m); }
+    this.idx[type] = i + 1; m.visible = true; m.position.set(x, y, z); m.rotation.set(0, rot, 0); m.scale.setScalar(s); return m;
+  },
+  rebuild() {
+    this.begin(); this.dirty = false;
+    const S = GAME.S; if (!S || GAME.screen !== 'play') return;
+    const wx = (c) => VIEW.wx(c), wz = (r) => VIEW.wz(r), rot = (d) => -d * Math.PI / 2;
+    for (const u of GRID.enemies(S)) {
+      if (!u.intent) continue;
+      const hot = GAME.hoverUnitId === u.id;
+      for (const cl of GRID.intentCells(S, u)) {
+        if (cl.k === 'hit') this.place(hot ? 'hitHot' : 'hit', wx(cl.c), wz(cl.r), 0, 0.014);
+        else if (cl.k === 'path') this.place('path', wx(cl.c), wz(cl.r), rot(cl.d), 0.016, hot ? 1.05 : 0.9);
+        else if (cl.k === 'push') { const [dx, dy] = DIRS[cl.d]; this.place('push', wx(cl.c) - dx * 0.12, wz(cl.r) - dy * 0.12, rot(cl.d), 0.016, 0.55); }
+      }
+      if (u.kind === 'bulwark' || u.kind === 'ram') { const [dx, dy] = DIRS[u.intent.d]; this.place('path', wx(u.c) + dx * 0.42, wz(u.r) + dy * 0.42, rot(u.intent.d), 0.016, 0.42); }
+      if (u.kind === 'spire') {
+        const a = new THREE.Vector3(wx(u.c), 1.25, wz(u.r)), b = new THREE.Vector3(wx(u.intent.at.c), 0.15, wz(u.intent.at.r)), n = 11;
+        for (let i = 1; i < n; i++) { const k = i / n; this.place('dot', a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, 0, a.y + (b.y - a.y) * k + Math.sin(Math.PI * k) * 2.2, hot ? 1.2 : 0.9); }
+      }
+    }
+    if (S.incoming) for (const [, c, r] of S.incoming) this.place('spawn', wx(c), wz(r), 0, 0.02);
+    if (GAME.phase === 'PLAYER_TURN' && !S.won && !S.lost) {
+      const P = GRID.player(S);
+      if (GAME.selected) {
+        for (const tg of GRID.targets(S, GAME.selected)) this.place('target', wx(tg.c), wz(tg.r), 0, 0.018);
+        const pv = GAME.preview;
+        if (pv) {
+          for (const sl of pv.slides) {
+            sl.path.forEach(([c, r]) => this.place('pvArrow', wx(c), wz(r), rot(sl.d), 0.02, 0.8));
+            if (sl.end && !sl.dead) this.place('pv', wx(sl.end[0]), wz(sl.end[1]), 0, 0.022);
+          }
+          for (const d of pv.deaths) this.place('skull', wx(d[0]), wz(d[1]), 0, 0.05, 0.85);
+        }
+      } else if (!S.moved && GAME.reach) {
+        for (const cell of GAME.reach.values()) if (cell.path.length) this.place('move', wx(cell.c), wz(cell.r), 0, 0.01);
+        const h = GAME.hover && GAME.reach.get(GRID.key(GAME.hover.c, GAME.hover.r));
+        if (h && h.path.length) { this.place('moveHot', wx(h.c), wz(h.r), 0, 0.018); h.path.slice(0, -1).forEach(([c, r]) => this.place('pathDot', wx(c), wz(r), 0, 0.02)); }
+      }
+      if (P && GAME.hover && !GAME.selected) this.place('hover', wx(GAME.hover.c), wz(GAME.hover.r), 0, 0.022);
+    }
+  },
+  update(dt, t) {
+    const p = 0.72 + Math.sin(t * 5) * 0.28;
+    this.mats.hit.opacity = p; this.mats.hitHot.opacity = 1; this.mats.path.opacity = 0.55 + Math.sin(t * 5 - 1) * 0.3;
+    this.mats.target.opacity = 0.7 + Math.sin(t * 6) * 0.3; this.mats.spawn.opacity = 0.6 + Math.sin(t * 4) * 0.4;
+    (this.pools.spawn || []).forEach((m) => { m.rotation.y += dt; });
+    (this.pools.skull || []).forEach((m) => { m.position.y = 0.05 + Math.sin(t * 4) * 0.02; });
+    if (ANIM.busy()) { if (!this.hidden) { this.begin(); this.hidden = true; } return; }
+    if (this.dirty || this.hidden) { this.hidden = false; this.rebuild(); }
+  },
+};
+TELE.init();
+
+/* =====================================================================
+   FX + ANIM – spelar upp logikens händelser som animationer (hopp, knuffar,
+   fall, slag, skott), med skärmskak, hit-stop och slow motion vid fall.
+   Logiken är redan klar när animationen börjar; efteråt synkas allt.
+   ===================================================================== */
+const FEEL = { trauma: 0, hitstop: 0, slow: 0, shake(a) { this.trauma = Math.min(1, this.trauma + a); }, stop(s) { this.hitstop = Math.max(this.hitstop, s); } };
+const ease = { out: (k) => 1 - (1 - k) ** 3, inOut: (k) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2) };
+const FX = {
+  pos(c, r) { return [VIEW.wx(c), VIEW.wz(r)]; },
+  u(id) { return VIEW.units[id]; },
+  float(text, x, y, z, cls = '') {
+    const p = VIEW.screenPos(x, y, z), el = document.createElement('div');
+    el.className = 'floater ' + cls; el.textContent = text; el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+    el.addEventListener('animationend', () => el.remove()); document.getElementById('floaters').appendChild(el);
+  },
+  wait(ev) { return { dur: ev.dur }; },
+  move(ev) {
+    const o = this.u(ev.id); if (!o) return null;
+    const pts = [[o.root.position.x, o.root.position.z], ...ev.path.map(([c, r]) => this.pos(c, r))], n = ev.path.length; let last = 0;
+    const land = () => { AUDIO.play('step'); o.squash = 1; PART.dust(o.root.position.x, o.root.position.z, 4, 0.8); };
+    return {
+      dur: 0.19 * n,
+      update(k) {
+        const f = Math.min(n - 1e-6, k * n), i = Math.floor(f), u = f - i, a = pts[i], b = pts[i + 1];
+        o.root.position.set(a[0] + (b[0] - a[0]) * u, Math.sin(Math.PI * u) * 0.24, a[1] + (b[1] - a[1]) * u);
+        o.yawT = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        if (i > last) { last = i; land(); }
+      },
+      end() { o.root.position.set(pts[n][0], 0, pts[n][1]); land(); },
+    };
+  },
+  warp(ev) { const o = this.u(ev.id); if (o) { const [x, z] = this.pos(ev.c, ev.r); PART.sparks(o.root.position.x, 0.4, o.root.position.z, 10, [0.4, 0.85, 1], 1.5); o.root.position.set(x, 0, z); PART.sparks(x, 0.4, z, 10, [0.4, 0.85, 1], 1.5); } AUDIO.play('click'); return { dur: 0.12 }; },
+  strike(ev) {
+    const o = this.u(ev.id); if (!o) return null; const [x0, z0] = [o.root.position.x, o.root.position.z], [x1, z1] = this.pos(...ev.at); let hit = false;
+    o.yawT = Math.atan2(x1 - x0, z1 - z0); AUDIO.play('swing');
+    return {
+      dur: 0.24,
+      update(k) {
+        const s = k < 0.45 ? ease.out(k / 0.45) : 1 - ease.inOut((k - 0.45) / 0.55);
+        o.root.position.x = x0 + (x1 - x0) * 0.38 * s; o.root.position.z = z0 + (z1 - z0) * 0.38 * s;
+        if (!hit && k >= 0.45) { hit = true; PART.sparks((x0 + x1) / 2, 0.45, (z0 + z1) / 2, 16); FEEL.shake(0.25); FEEL.stop(0.05); }
+      },
+      end() { o.root.position.x = x0; o.root.position.z = z0; },
+    };
+  },
+  hook(ev) {
+    const o = this.u(ev.id); if (!o) return null; const [x1, z1] = this.pos(...ev.to), ch = VIEW.chain;
+    o.yawT = Math.atan2(x1 - o.root.position.x, z1 - o.root.position.z); AUDIO.play('hook');
+    ch.visible = true; ch.userData.target = ev.target;
+    return {
+      dur: 0.26,
+      update(k) {
+        const a = new THREE.Vector3(o.root.position.x, 0.45, o.root.position.z), b = new THREE.Vector3(x1, 0.45, z1);
+        ch.position.copy(a); ch.lookAt(b); ch.scale.set(1, 1, Math.max(0.01, a.distanceTo(b) * ease.out(k)));
+        ch.children[0].scale.set(1, 1, 1 / Math.max(0.05, ch.scale.z));
+      },
+      end() { PART.sparks(x1, 0.45, z1, 10, [1, 0.85, 0.5], 1.5); AUDIO.play('clank', 0.5); },
+    };
+  },
+  slamP(ev) {
+    const o = this.u(ev.id); if (!o) return null; let hit = false;
+    return {
+      dur: 0.45,
+      update(k) {
+        o.root.position.y = k < 0.6 ? Math.sin((k / 0.6) * Math.PI * 0.5) * 0.45 : 0.45 * (1 - ease.out((k - 0.6) / 0.4) ** 0.5) * (1 - (k - 0.6) / 0.4);
+        if (!hit && k >= 0.78) {
+          hit = true; o.root.position.y = 0; o.squash = 1; const x = o.root.position.x, z = o.root.position.z;
+          RINGS.spawn(x, 0.05, z, 0xff7a30, 0.4, 3.2, 0.5); PART.fire(x, 0.1, z, 30); PART.sparks(x, 0.2, z, 24); AUDIO.play('slam'); FEEL.shake(0.5); FEEL.stop(0.06);
+        }
+      },
+      end() { o.root.position.y = 0; },
+    };
+  },
+  slide(ev) {
+    const o = this.u(ev.id); if (!o) return null;
+    const pts = [[o.root.position.x, o.root.position.z], ...ev.path.map(([c, r]) => this.pos(c, r))], n = ev.path.length;
+    const sd = 0.12 * n, bd = ev.bump ? (ev.ledge ? 0.5 : 0.18) : 0, bw = ev.bump ? this.pos(...ev.bump) : null; let hit = false;
+    if (n) AUDIO.play('scrape');
+    return {
+      dur: Math.max(0.05, sd + bd),
+      update(k) {
+        const t = k * (sd + bd);
+        if (n && t < sd) {
+          const f = Math.min(n - 1e-6, (t / sd) * n), i = Math.floor(f), u = f - i, a = pts[i], b = pts[i + 1];
+          o.root.position.set(a[0] + (b[0] - a[0]) * u, Math.sin(Math.PI * u) * 0.08, a[1] + (b[1] - a[1]) * u);
+          o.body.rotation.z = Math.sin(Math.PI * u) * 0.12;
+        } else if (bw) {
+          const e = pts[n], u = Math.min(1, (t - sd) / bd), s = u < 0.35 ? u / 0.35 : 1 - (u - 0.35) / 0.65;
+          o.root.position.set(e[0] + (bw[0] - e[0]) * 0.32 * s, 0, e[1] + (bw[1] - e[1]) * 0.32 * s);
+          if (ev.ledge) { o.root.position.y = -Math.sin(Math.PI * u) * 0.35; o.body.rotation.x = Math.sin(Math.PI * u) * 0.5; }
+          if (!hit && u >= 0.35) {
+            hit = true; const mx = (e[0] + bw[0]) / 2, mz = (e[1] + bw[1]) / 2; o.squash = 1;
+            if (ev.ledge) { PART.dust(mx, mz, 10, 1); AUDIO.play('scrape'); AUDIO.play('fall'); FEEL.shake(0.35); }
+            else { PART.sparks(mx, 0.45, mz, 26, [1, 0.75, 0.35], 3.5); AUDIO.play('clank', 1.2); FEEL.shake(0.45); FEEL.stop(0.08); }
+          }
+        }
+      },
+      end() { o.root.position.set(pts[n][0], 0, pts[n][1]); o.body.rotation.z = 0; o.body.rotation.x = 0; },
+    };
+  },
+  fall(ev) {
+    const o = this.u(ev.id); if (!o) return null; const x0 = o.root.position.x, z0 = o.root.position.z, [dx, dz] = (() => { const S = GAME.S; const ox = x0 - 0, oz = z0 - 0; const l = Math.hypot(ox, oz) || 1; return [ox / l, oz / l]; })();
+    FEEL.slow = 0.75; AUDIO.play('fall'); FEEL.shake(0.2);
+    return {
+      dur: 1.5,
+      update(k) {
+        const t = k * 1.5; o.root.position.set(x0 + dx * t * 0.5, -0.2 * t - 3.8 * t * t, z0 + dz * t * 0.5);
+        o.root.rotation.x = t * 2.4 * dz; o.root.rotation.z = -t * 1.9 * dx + t * 0.6; o.badge.visible = false; o.pips.visible = false;
+        if (Math.random() < 0.5) PART.emit(o.root.position.x, o.root.position.y + 0.4, o.root.position.z, 0, 0.6, 0, 0.6, 0.06, 1, 0.5, 0.15, 1);
+      },
+      end() { o.root.visible = false; o.pips.visible = true; PART.fire(o.root.position.x, -5.5, o.root.position.z, 30); },
+    };
+  },
+  hit(ev) {
+    const o = this.u(ev.id); if (!o) return null; o.flash = 1; VIEW.setHp(ev.id, ev.hp);
+    const x = o.root.position.x, z = o.root.position.z, K = CONFIG.kinds[o.kind];
+    this.float('−' + ev.n, x, K.height + 0.3, z, o.kind === 'player' ? 'player' : '');
+    if (ev.cause === 'trap') { const tr = VIEW.traps[GRID.key(ev.c, ev.r)]; if (tr) tr.t = 1; PART.fire(x, 0.05, z, 26); AUDIO.play('trap'); }
+    if (o.kind === 'player') { AUDIO.play('hurt'); FEEL.shake(0.5); GAME.shownHp = ev.hp; UI.refresh(); UI.hpFlash(); } else AUDIO.play('clank', 0.6);
+    return { dur: 0.22 };
+  },
+  block(ev) {
+    const o = this.u(ev.id); if (!o) return null; const x = o.root.position.x, z = o.root.position.z;
+    this.float(T('armored'), x, 1.2, z, 'info'); PART.sparks(x, 0.4, z, 14, [0.6, 0.8, 1], 2); AUDIO.play('clank', 1.3); return { dur: 0.22 };
+  },
+  die(ev) {
+    const o = this.u(ev.id); if (!o) return null; const x = o.root.position.x, z = o.root.position.z;
+    return {
+      dur: 0.5,
+      update(k) { o.root.scale.setScalar(1.22 * (1 + k * 0.15)); o.flash = 1; if (k > 0.3 && o.root.visible) { o.root.visible = false; DEBRIS.burst(x, 0.4, z, 12); PART.sparks(x, 0.4, z, 30, [1, 0.6, 0.2], 4); PART.fire(x, 0.2, z, 20); RINGS.spawn(x, 0.05, z, 0xff8040, 0.3, 2.2, 0.4); AUDIO.play('break'); FEEL.shake(0.45); FEEL.stop(0.07); } },
+      end() { o.root.visible = false; },
+    };
+  },
+  interrupt(ev) {
+    const o = this.u(ev.id); if (!o) return null; const x = o.root.position.x, z = o.root.position.z;
+    o.badge.material.map = tex.stun; o.badge.visible = true; o.badge.material.needsUpdate = true;
+    this.float(T('interrupted'), x, 1.5, z, 'info'); AUDIO.play('gear'); return { dur: 0.3 };
+  },
+  charge(ev) {
+    const o = this.u(ev.id); if (!o) return null;
+    const pts = [[o.root.position.x, o.root.position.z], ...ev.path.map(([c, r]) => this.pos(c, r))], n = ev.path.length, sd = 0.075 * n + 0.08;
+    const tgt = ev.hit ? this.pos(...ev.hit) : null; let hit = false; AUDIO.play('charge');
+    o.yawT = -ev.d * Math.PI / 2 + Math.PI;
+    return {
+      dur: sd + (tgt ? 0.16 : 0.05),
+      update(k) {
+        const t = k * this.dur;
+        if (t < sd) {
+          const kk = t / sd; if (n) { const f = Math.min(n - 1e-6, kk * n), i = Math.floor(f), u = f - i, a = pts[i], b = pts[i + 1]; o.root.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); }
+          o.body.rotation.x = 0.15; if (Math.random() < 0.6) PART.dust(o.root.position.x, o.root.position.z, 1, 0.6);
+        } else if (tgt) {
+          const e = pts[n], u = Math.min(1, (t - sd) / 0.16), s = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7;
+          o.root.position.set(e[0] + (tgt[0] - e[0]) * 0.3 * s, 0, e[1] + (tgt[1] - e[1]) * 0.3 * s);
+          if (!hit && u >= 0.3) { hit = true; PART.sparks((e[0] + tgt[0]) / 2, 0.4, (e[1] + tgt[1]) / 2, 30, [1, 0.6, 0.25], 4); AUDIO.play('clank', 1.5); FEEL.shake(0.6); FEEL.stop(0.08); }
+        }
+      },
+      end() { o.root.position.set(pts[n][0], 0, pts[n][1]); o.body.rotation.x = 0; },
+    };
+  },
+  slamE(ev) {
+    const o = this.u(ev.id); if (!o) return null; const [x1, z1] = this.pos(...ev.at); let hit = false;
+    o.yawT = Math.atan2(x1 - o.root.position.x, z1 - o.root.position.z);
+    return {
+      dur: 0.5,
+      update(k) {
+        o.body.position.y = k < 0.55 ? Math.sin((k / 0.55) * Math.PI / 2) * 0.35 : 0.35 * (1 - (k - 0.55) / 0.2);
+        o.body.rotation.x = k < 0.55 ? -0.25 * (k / 0.55) : 0.2;
+        if (!hit && k >= 0.75) { hit = true; o.body.position.y = 0; o.squash = 1; RINGS.spawn(x1, 0.05, z1, 0xff5030, 0.3, 1.8, 0.4); PART.dust(x1, z1, 18, 2); PART.sparks(x1, 0.2, z1, 18); AUDIO.play('boom'); FEEL.shake(0.45); }
+      },
+      end() { o.body.rotation.x = 0; },
+    };
+  },
+  shell(ev) {
+    const o = this.u(ev.id); if (!o) return null; const sh = VIEW.shell, a = new THREE.Vector3(o.root.position.x, 1.25, o.root.position.z), [bx, bz] = this.pos(...ev.at);
+    AUDIO.play('launch'); PART.sparks(a.x, a.y, a.z, 12, [1, 0.4, 0.15], 1.5); sh.visible = true;
+    return {
+      dur: 0.6,
+      update(k) {
+        sh.position.set(a.x + (bx - a.x) * k, a.y + (0.15 - a.y) * k + Math.sin(Math.PI * k) * 2.2, a.z + (bz - a.z) * k);
+        PART.emit(sh.position.x, sh.position.y, sh.position.z, 0, 0.2, 0, 0.35, 0.09, 1, 0.45, 0.15, 1.3);
+      },
+      end() { sh.visible = false; PART.fire(bx, 0.1, bz, 36); PART.sparks(bx, 0.2, bz, 26); RINGS.spawn(bx, 0.05, bz, 0xff6020, 0.4, 3.0, 0.45); AUDIO.play('explode'); FEEL.shake(0.5); FEEL.stop(0.05); },
+    };
+  },
+  spawn(ev) {
+    const o = VIEW.ensure({ id: ev.id, kind: ev.kind, c: ev.c, r: ev.r, hp: ev.hp, max: ev.max, facing: 2 }); const [x, z] = this.pos(ev.c, ev.r); let land = false;
+    o.root.visible = true; AUDIO.play('spawn');
+    return {
+      dur: 0.5,
+      update(k) { o.root.position.set(x, 4.5 * (1 - k * k), z); if (!land && k > 0.97) { land = true; o.squash = 1; PART.dust(x, z, 18, 2); RINGS.spawn(x, 0.05, z, 0xffb040, 0.3, 2, 0.4); AUDIO.play('thud'); FEEL.shake(0.3); } },
+      end() { o.root.position.set(x, 0, z); },
+    };
+  },
+  spawnBlocked(ev) { const [x, z] = this.pos(ev.c, ev.r); PART.sparks(x, 0.5, z, 20, [1, 0.7, 0.3], 3); AUDIO.play('clank', 1); return { dur: 0.2 }; },
+  incoming() { UI.banner(T('reinforce'), 'enemy'); AUDIO.play('alarm'); return { dur: 0.6 }; },
+  exit() { UI.banner(T('exitOpen')); AUDIO.play('open'); return { dur: 0.7 }; },
+  descend(ev) {
+    const o = this.u(ev.id); if (!o) return null; AUDIO.play('descend'); const x = o.root.position.x, z = o.root.position.z;
+    return {
+      dur: 1.0,
+      update(k) { o.root.position.y = -ease.inOut(k) * 1.2; o.root.scale.setScalar(1.22 * (1 - k * 0.5)); o.yawT += 0.2; if (Math.random() < 0.7) PART.emit(x + (Math.random() - 0.5) * 0.6, 0.1, z + (Math.random() - 0.5) * 0.6, 0, 1.5, 0, 0.8, 0.08, 1, 0.8, 0.4, 1.4); },
+      end() { o.root.visible = false; },
+    };
+  },
+};
+const ANIM = {
+  queue: [], active: [],
+  push(evs) { this.queue.push(...evs); },
+  clear() { this.queue = []; this.active = []; },
+  busy() { return this.queue.length > 0 || this.active.length > 0; },
+  update(dt) {
+    while (this.queue.length && this.active.length === 0) {
+      const ev = this.queue.shift(), h = FX[ev.t] ? FX[ev.t](ev) : null;
+      if (h) { h.t = 0; h.dur = Math.max(0.001, h.dur); this.active.push(h); }
+    }
+    for (const a of this.active) { a.t += dt; if (a.update) a.update(Math.min(1, a.t / a.dur)); }
+    const done = this.active.filter((a) => a.t >= a.dur); this.active = this.active.filter((a) => a.t < a.dur);
+    done.forEach((a) => a.end && a.end());
+  },
+};
+
+/* =====================================================================
+   INPUT – mus/touch med raycasting mot figurer och golv, tangentbord
+   ===================================================================== */
+const INPUT = (() => {
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hp = new THREE.Vector3();
+  let down = null;
+  function pick(x, y) {
+    const S = GAME.S; if (!S) return null;
+    ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(VIEW.hitboxes, false);
+    for (const h of hits) { const u = S.units.find((q) => q.id === h.object.userData.id && q.alive); if (u) return { c: u.c, r: u.r, id: u.id }; }
+    if (!ray.ray.intersectPlane(plane, hp)) return null;
+    const c = Math.round(hp.x + (S.W - 1) / 2), r = Math.round(hp.z + (S.H - 1) / 2);
+    if (c < 0 || r < 0 || c >= S.W || r >= S.H) return null;
+    return { c, r, id: null };
+  }
+  const el = renderer.domElement;
+  el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && GAME.screen === 'play') { UI.tipPos = { x: e.clientX, y: e.clientY, docked: false }; GAME.setHover(pick(e.clientX, e.clientY)); UI.placeTip(); } });
+  el.addEventListener('pointerleave', () => { if (GAME.screen === 'play') GAME.setHover(null); });
+  el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, type: e.pointerType, button: e.button }; AUDIO.init(); });
+  el.addEventListener('pointerup', (e) => {
+    if (!down) return; const d = Math.hypot(e.clientX - down.x, e.clientY - down.y), btn = down.button, touch = down.type !== 'mouse'; down = null;
+    if (d > 14 || GAME.screen !== 'play') return;
+    if (btn === 2) { GAME.cancel(); return; }
+    if (touch) UI.tipPos = { x: e.clientX, y: e.clientY, docked: true };
+    GAME.click(pick(e.clientX, e.clientY), touch);
+  });
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); });
+  addEventListener('keydown', (e) => {
+    if (e.code === 'KeyL' && !e.repeat) { GAME.toggleLanguage(); return; }
+    if (e.code === 'KeyM' && !e.repeat) { UI.setMute(AUDIO.toggleMute()); return; }
+    if (e.code === 'KeyN' && !e.repeat) { AUDIO.init(); UI.setMusic(AUDIO.toggleMusic()); return; }
+    if (GAME.screen !== 'play') return;
+    const map = { Digit1: 'bash', Numpad1: 'bash', Digit2: 'hook', Numpad2: 'hook', Digit3: 'slam', Numpad3: 'slam' };
+    if (map[e.code]) { GAME.select(map[e.code]); e.preventDefault(); }
+    else if (e.code === 'Space' || e.code === 'Enter') { if (!e.repeat) GAME.endTurn(); e.preventDefault(); }
+    else if (e.code === 'KeyZ') GAME.undo();
+    else if (e.code === 'Escape') GAME.cancel();
+    else if (e.code === 'KeyR' && !e.repeat) GAME.restartRoom();
+  });
+  return { pick };
+})();
+
+/* =====================================================================
+   UI – HUD (rum, drag, skrov, förmågor), verktygstips, banderoller, skärmar
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const UI = {
+  tipPos: null,
+  show(id, on) { $(id).classList.toggle('hidden', !on); },
+  screen(id) { ['screen-start', 'screen-clear', 'screen-lose', 'screen-win'].forEach((s) => this.show(s, s === id)); },
+  setMute(m) { $('btn-mute').classList.toggle('off', m); },
+  setMusic(on) { $('btn-music').classList.toggle('off', !on); },
+  hpFlash() { $('hp-pips').querySelectorAll('.pip').forEach((p) => { p.classList.remove('hit'); void p.offsetWidth; p.classList.add('hit'); }); },
+  banner(text, cls = '') { const b = $('banner'); b.textContent = text; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls; },
+  refresh() {
+    const S = GAME.S; if (!S) return;
+    const P = GRID.player(S), room = TEXT[LANG.current].rooms[S.room];
+    $('room-name').textContent = room.name;
+    $('turn-info').textContent = F('roomOf', { i: S.room + 1, n: CONFIG.rooms.length }) + ' · ' + F('turnPar', { t: S.turn, p: CONFIG.rooms[S.room].par });
+    const pips = $('hp-pips'); if (pips.children.length !== P.max) pips.innerHTML = '<div class="pip"></div>'.repeat(P.max);
+    [...pips.children].forEach((p, i) => p.classList.toggle('on', i < (GAME.shownHp ?? P.hp)));
+    const can = GAME.canAct();
+    for (const ab of ['bash', 'hook', 'slam']) {
+      const b = $('ab-' + ab), n = GRID.targets(S, ab).length, cool = ab === 'slam' && S.cd > 0;
+      b.disabled = !can || S.acted || cool; b.classList.toggle('sel', GAME.selected === ab); b.classList.toggle('none', n === 0); b.classList.toggle('cooling', cool && !S.acted);
+    }
+    $('slam-cd').textContent = S.cd > 0 ? S.cd : '';
+    $('btn-undo').disabled = !can || !S.undoable || S.undoUsed;
+    $('btn-end').disabled = !(GAME.screen === 'play' && GAME.phase === 'PLAYER_TURN' && !ANIM.busy() && !S.won && !S.lost);
+    const noAct = S.acted || ['bash', 'hook', 'slam'].every((ab) => !GRID.targets(S, ab).length);
+    $('btn-end').classList.toggle('pulse', can && (S.moved || !GAME.reach || GAME.reach.size <= 1) && noAct && !S.exitOpen);
+    $('st-move').classList.toggle('used', S.moved); $('st-act').classList.toggle('used', S.acted);
+    let hint = T('hintDefault');
+    if (GAME.phase !== 'PLAYER_TURN') hint = T('enemyTurn') + '…';
+    else if (GAME.selected) hint = GAME.pendingTap ? T('hintTap') : T('hintTarget');
+    else if (S.exitOpen) hint = T('hintExit');
+    else if (S.moved && noAct) hint = T('hintEnd');
+    else if (S.turn === 1) hint = room.tip;
+    if (GAME.flashHint && GAME.flashHint.until > GAME.time) hint = GAME.flashHint.text;
+    $('hint').textContent = hint;
+  },
+  describe(p) {
+    const S = GAME.S; if (!S || !p) return '';
+    const out = [], u = GRID.unitAt(S, p.c, p.r);
+    if (GAME.selected && GAME.preview && GAME.preview.c === p.c && GAME.preview.r === p.r) {
+      out.push('<b>' + T('ab_' + GAME.selected) + '</b>'); GAME.preview.lines.forEach((l) => out.push(l)); return out.join('<br>');
+    }
+    if (u) {
+      out.push(`<b>${T('n_' + u.kind)}</b> <span class="dim">${F('hp', { h: u.hp, m: u.max })}</span>`);
+      out.push('<span class="dim">' + T('tr_' + u.kind) + '</span>');
+      if (u.kind !== 'player') {
+        let line = u.stunned ? T('in_stun') : T('in_none');
+        if (u.intent) {
+          line = u.kind === 'bulwark' ? F('in_slam', { dir: ARROWS[u.intent.d] }) : u.kind === 'ram' ? F('in_charge', { dir: ARROWS[u.intent.d] }) : T('in_shell');
+          const order = GRID.enemies(S).filter((q) => q.intent).indexOf(u) + 1; line += ` <span class="dim">(${F('order', { n: order })})</span>`;
+        }
+        out.push('<span class="int">' + line + '</span>');
+      }
+    } else {
+      const t = S.tiles[p.r][p.c];
+      out.push(t === 'T' ? T('t_trap') : t === 'P' ? T('t_pillar') : t === '.' ? T('t_chasm') : t === 'E' ? (S.exitOpen ? T('t_exitOpen') : T('t_exitLocked')) : T('t_floor'));
+      if (S.incoming && S.incoming.some(([, c, r]) => c === p.c && r === p.r)) out.push('<span class="int">' + T('t_spawn') + '</span>');
+      const threats = GRID.enemies(S).filter((q) => GRID.intentCells(S, q).some((cl) => cl.c === p.c && cl.r === p.r && cl.k !== 'crash'));
+      threats.forEach((q) => out.push('<span class="bad">⚠ ' + T('n_' + q.kind) + '</span>'));
+    }
+    return out.join('<br>');
+  },
+  updateTip() {
+    const tip = $('tip'), html = GAME.screen === 'play' ? this.describe(GAME.hover) : '';
+    if (!html) { tip.classList.add('hidden'); return; }
+    tip.innerHTML = html; tip.classList.remove('hidden'); this.placeTip();
+  },
+  placeTip() {
+    const tip = $('tip'), p = this.tipPos; if (!p || tip.classList.contains('hidden')) return;
+    tip.classList.toggle('docked', !!p.docked); if (p.docked) return;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = p.x + 18, y = p.y + 18; if (x + w > innerWidth - 8) x = p.x - w - 14; if (y + h > innerHeight - 8) y = p.y - h - 14;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  },
+};
+
+/* =====================================================================
+   GAME – tillståndsmaskinen: PLAYER_TURN -> ENEMY_EXECUTE -> CHECK -> ENEMY_INTENT
+   (fienderna visar alltid sin nästa attack innan spelaren agerar)
+   ===================================================================== */
+const GAME = {
+  screen: 'title', S: null, phase: 'PLAYER_TURN', selected: null, hover: null, hoverUnitId: null, preview: null, reach: null, pendingTap: null,
+  time: 0, timers: [], needSync: false, flashHint: null, shownHp: null,
+  run: { hp: CONFIG.playerHp, turns: 0, dmg: 0, under: 0 }, roomHp: CONFIG.playerHp,
+  after(sec, fn) { this.timers.push({ at: this.time + sec, fn }); },
+  save() { try { localStorage.setItem(CONFIG.saveKey, JSON.stringify({ room: this.S.room, run: this.run })); } catch (e) { /* privat läge */ } },
+  loadSave() { try { const s = JSON.parse(localStorage.getItem(CONFIG.saveKey) || 'null'); if (s && s.run && s.room >= 0 && s.room < CONFIG.rooms.length) return s; } catch (e) { /* trasig sparning */ } return null; },
+  newRun() { this.run = { hp: CONFIG.playerHp, turns: 0, dmg: 0, under: 0 }; this.startRoom(0); },
+  continueRun() { const s = this.loadSave(); if (!s) return this.newRun(); this.run = s.run; this.startRoom(s.room); },
+  startRoom(i) {
+    AUDIO.init(); this.roomHp = this.run.hp; this.timers = [];
+    this.S = GRID.create(i, this.roomHp); GRID.initIntents(this.S); this.S.ev = [];
+    this.phase = 'PLAYER_TURN'; this.selected = null; this.hover = null; this.hoverUnitId = null; this.preview = null; this.pendingTap = null; this.shownHp = null;
+    ANIM.clear(); FEEL.slow = FEEL.hitstop = 0; VIEW.build(this.S); layout();
+    this.screen = 'play'; UI.screen(null); UI.show('hud', true); $('tip').classList.add('hidden');
+    this.save(); this.refresh();
+    UI.banner(TEXT[LANG.current].rooms[i].name);
+    return true;
+  },
+  restartRoom() { if (!this.S || (this.screen !== 'play' && this.screen !== 'lose')) return false; AUDIO.play('click'); return this.startRoom(this.S.room); },
+  canAct() { return this.screen === 'play' && this.phase === 'PLAYER_TURN' && !ANIM.busy() && this.S && !this.S.won && !this.S.lost; },
+  refresh() {
+    const S = this.S; if (!S) return;
+    this.reach = this.canAct() && !S.moved ? GRID.reach(S, GRID.player(S), CONFIG.moveRange) : null;
+    this.computePreview(); TELE.dirty = true; UI.refresh(); UI.updateTip();
+  },
+  computePreview() {
+    this.preview = null; const S = this.S, h = this.hover;
+    if (!S || !this.selected || !h || !this.canAct()) return;
+    const P = GRID.player(S);
+    const valid = GRID.targets(S, this.selected).some((t) => t.c === h.c && t.r === h.r) || (this.selected === 'slam' && h.c === P.c && h.r === P.r && GRID.targets(S, 'slam').length);
+    if (!valid) return;
+    const t = GRID.clone(S); GRID.act(t, this.selected, h.c, h.r);
+    const pv = { c: h.c, r: h.r, slides: [], deaths: [], lines: [] }, per = {};
+    const note = (id) => (per[id] || (per[id] = { dmg: 0, push: 0, fall: false, die: false, block: false, int: false }));
+    for (const e of t.ev) {
+      if (e.t === 'slide') { const end = e.path.length ? e.path[e.path.length - 1] : null; pv.slides.push({ path: e.path, d: e.d, end, id: e.id }); note(e.id).push += e.path.length; }
+      if (e.t === 'hit') note(e.id).dmg += e.n;
+      if (e.t === 'block') note(e.id).block = true;
+      if (e.t === 'interrupt') note(e.id).int = true;
+      if (e.t === 'fall' || e.t === 'die') { pv.deaths.push([e.c, e.r]); note(e.id)[e.t] = true; pv.slides.forEach((s) => { if (s.id === e.id) s.dead = true; }); }
+    }
+    for (const id in per) {
+      const u = t.units.find((q) => q.id === +id), n = per[id], bits = [];
+      if (n.dmg) bits.push(`<span class="bad">${F('pv_dmg', { n: n.dmg })}</span>`);
+      if (n.block) bits.push(T('pv_block'));
+      if (n.push && !n.fall) bits.push(F('pv_push', { n: n.push }));
+      if (n.fall) bits.push(`<span class="bad">${T('pv_fall')}</span>`); else if (n.die) bits.push(`<span class="bad">${T('pv_die')}</span>`);
+      if (n.int && !n.fall && !n.die) bits.push(`<span class="int">${T('pv_int')}</span>`);
+      pv.lines.push(`${T('n_' + u.kind)}: ${bits.join(', ') || T('pv_none')}`);
+    }
+    if (!pv.lines.length) pv.lines.push(T('pv_none'));
+    this.preview = pv;
+  },
+  setHover(p) {
+    const same = (a, b) => (!a && !b) || (a && b && a.c === b.c && a.r === b.r);
+    if (same(this.hover, p)) return;
+    this.hover = p ? { c: p.c, r: p.r } : null;
+    const u = p && this.S ? GRID.unitAt(this.S, p.c, p.r) : null; this.hoverUnitId = u ? u.id : null;
+    if (this.pendingTap && !same(this.pendingTap, p)) this.pendingTap = null;
+    this.computePreview(); TELE.dirty = true; UI.updateTip(); if (!p) $('tip').classList.add('hidden');
+  },
+  flash(text) { this.flashHint = { text, until: this.time + 2.2 }; UI.refresh(); this.after(2.3, () => UI.refresh()); },
+  flush() {
+    const S = this.S, P = GRID.player(S);
+    if (S.ev.length) {
+      if (this.shownHp == null) this.shownHp = P.hp + S.ev.filter((e) => e.t === 'hit' && e.id === P.id).reduce((a, e) => a + e.n, 0);
+      ANIM.push(S.ev); S.ev = []; this.needSync = true;
+    }
+    this.refresh();
+  },
+  click(p, touch) {
+    if (this.screen !== 'play') return;
+    if (touch) this.setHover(p);
+    if (!p) { if (this.selected) this.cancel(); return; }
+    if (!this.canAct()) return;
+    const S = this.S, P = GRID.player(S);
+    if (this.selected) {
+      const ok = GRID.targets(S, this.selected).some((t) => t.c === p.c && t.r === p.r) || (this.selected === 'slam' && p.c === P.c && p.r === P.r);
+      if (!ok) { this.cancel(); return; }
+      if (touch && !(this.pendingTap && this.pendingTap.c === p.c && this.pendingTap.r === p.r)) { this.pendingTap = { c: p.c, r: p.r }; AUDIO.play('click'); UI.refresh(); return; }
+      this.useAbility(this.selected, p.c, p.r); return;
+    }
+    if (!S.moved && this.reach && this.reach.has(GRID.key(p.c, p.r)) && !(p.c === P.c && p.r === P.r)) this.moveTo(p.c, p.r);
+  },
+  moveTo(c, r) { if (!this.canAct() || this.S.moved) return false; if (!GRID.move(this.S, c, r)) return false; this.selected = null; this.flush(); return true; },
+  select(ab) {
+    if (!this.canAct()) return false;
+    if (this.selected === ab) { this.cancel(); return true; }
+    const S = this.S;
+    if (S.acted) { AUDIO.play('deny'); this.flash(T('hintUsed')); return false; }
+    if (ab === 'slam' && S.cd > 0) { AUDIO.play('deny'); this.flash(F('hintCd', { ab: T('ab_slam') })); return false; }
+    if (!GRID.targets(S, ab).length) { AUDIO.play('deny'); this.flash(F('hintNoTarget', { ab: T('ab_' + ab) })); return false; }
+    this.selected = ab; this.pendingTap = null; AUDIO.play('select'); this.refresh(); return true;
+  },
+  cancel() { if (!this.selected) return; this.selected = null; this.pendingTap = null; AUDIO.play('click'); this.refresh(); },
+  useAbility(ab, c, r) { if (!this.canAct()) return false; if (!GRID.act(this.S, ab, c, r)) return false; this.selected = null; this.pendingTap = null; this.flush(); return true; },
+  undo() { if (!this.canAct()) return false; if (!GRID.undo(this.S)) { AUDIO.play('deny'); return false; } this.flush(); return true; },
+  endTurn() {
+    if (!this.canAct()) return false;
+    const S = this.S, P = GRID.player(S); this.selected = null; this.pendingTap = null;
+    if (S.exitOpen && S.tiles[P.r][P.c] === 'E') { S.won = true; S.ev.push({ t: 'descend', id: P.id }); this.flush(); return true; }
+    this.phase = 'ENEMY_EXECUTE'; UI.banner(T('enemyTurn'), 'enemy'); AUDIO.play('enemyTurn');
+    S.ev.push({ t: 'wait', dur: 0.45 }); GRID.enemyExecute(S); this.flush(); return true;
+  },
+  update() {
+    if (this.screen !== 'play' || ANIM.busy()) return;
+    const S = this.S;
+    if (this.needSync) { this.needSync = false; this.shownHp = null; VIEW.sync(S); this.refresh(); }
+    if (S.lost) return this.lose();
+    if (S.won) return this.roomCleared();
+    if (this.phase === 'ENEMY_EXECUTE') { this.phase = 'ENEMY_INTENT'; S.ev.push({ t: 'wait', dur: 0.2 }); GRID.enemyIntent(S); this.flush(); return; }
+    if (this.phase === 'ENEMY_INTENT') { GRID.startPlayerTurn(S); this.phase = 'PLAYER_TURN'; UI.banner(T('yourTurn')); AUDIO.play('playerTurn'); this.refresh(); }
+  },
+  roomCleared() {
+    const S = this.S, P = GRID.player(S), par = CONFIG.rooms[S.room].par, last = S.room === CONFIG.rooms.length - 1;
+    this.run.turns += S.turn; this.run.dmg += S.dmg; if (S.turn <= par) this.run.under++;
+    this.run.hp = Math.min(P.max, P.hp + CONFIG.roomHeal);
+    this.screen = last ? 'win' : 'clear'; $('tip').classList.add('hidden');
+    if (last) {
+      $('win-stats').innerHTML = F('winStats', { t: this.run.turns, d: this.run.dmg, u: this.run.under, n: CONFIG.rooms.length });
+      try { localStorage.removeItem(CONFIG.saveKey); } catch (e) { /* privat läge */ }
+      UI.screen('screen-win'); AUDIO.play('win');
+    } else {
+      $('clear-sub').textContent = TEXT[LANG.current].rooms[S.room].name;
+      $('clear-stats').textContent = F('clearStats', { t: S.turn, p: par, d: S.dmg });
+      UI.show('clear-par', S.turn <= par);
+      try { localStorage.setItem(CONFIG.saveKey, JSON.stringify({ room: S.room + 1, run: this.run })); } catch (e) { /* privat läge */ }
+      UI.screen('screen-clear'); AUDIO.play('win');
+    }
+    UI.show('hud', false);
+  },
+  nextRoom() { if (this.screen === 'clear') this.startRoom(this.S.room + 1); },
+  lose() { this.screen = 'lose'; UI.screen('screen-lose'); UI.show('hud', false); $('tip').classList.add('hidden'); AUDIO.play('lose'); },
+  setLanguage(l) {
+    LANG.current = l === 'sv' ? 'sv' : 'en';
+    try { localStorage.setItem(CONFIG.langKey, LANG.current); } catch (e) { /* privat läge */ }
+    applyText(); UI.refresh(); UI.updateTip(); updateContinue();
+    if (this.S && this.screen === 'clear') $('clear-sub').textContent = TEXT[LANG.current].rooms[this.S.room].name;
+  },
+  toggleLanguage() { this.setLanguage(LANG.current === 'en' ? 'sv' : 'en'); },
+};
+
+/* =====================================================================
+   LOOP – klampad delta-tid; all logik i tick(dt), render efteråt
+   ===================================================================== */
+const camBase = new THREE.Vector3(), camRight = new THREE.Vector3(1, 0, -1).normalize(), camUp = new THREE.Vector3();
+function layout() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setSize(w, h); composer.setSize(w, h);
+  const S = GAME.S, W = S ? S.W : 7, H = S ? S.H : 7, elev = Math.asin(CONFIG.camDir.y);
+  const diag = (W + H) / Math.SQRT2 + 0.6, needW = diag + 0.8, needH = diag * Math.sin(elev) + 1.6 * Math.cos(elev) + 1.0;
+  const mobile = w < 640, top = mobile ? 92 : 70, bottom = mobile ? 168 : 156, f = Math.max(0.45, (h - top - bottom) / h);
+  const vh = Math.max(needH / f, needW / a), off = ((bottom - top) / 2 / h) * vh;
+  Object.assign(camera, { left: (-vh * a) / 2, right: (vh * a) / 2, top: vh / 2 - off, bottom: -vh / 2 - off });
+  camera.updateProjectionMatrix();
+  PART.mat.uniforms.scale.value = (h / vh) * renderer.getPixelRatio();
+  camBase.set(0, 0.35, 0).addScaledVector(CONFIG.camDir, CONFIG.camDist);
+  camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+}
+function tick(dt) {
+  let ts = 1;
+  if (FEEL.hitstop > 0) { FEEL.hitstop -= dt; ts = 0.08; } else if (FEEL.slow > 0) { FEEL.slow -= dt; ts = 0.45; }
+  const gdt = dt * ts; GAME.time += gdt;
+  const due = GAME.timers.filter((x) => x.at <= GAME.time); GAME.timers = GAME.timers.filter((x) => x.at > GAME.time); due.forEach((x) => x.fn());
+  ANIM.update(gdt);
+  GAME.update();
+  VIEW.update(gdt, GAME.time);
+  TELE.update(gdt, GAME.time);
+  PART.update(gdt); DEBRIS.update(gdt); RINGS.update(gdt);
+  if (VIEW.chain && VIEW.chain.visible && !ANIM.busy()) VIEW.chain.visible = false;
+  if (VIEW.chain && VIEW.chain.visible) { const o = VIEW.units[VIEW.chain.userData.target], P = VIEW.units[GRID.player(GAME.S).id]; if (o && P) { const a = new THREE.Vector3(P.root.position.x, 0.45, P.root.position.z), b = new THREE.Vector3(o.root.position.x, 0.45, o.root.position.z); VIEW.chain.position.copy(a); VIEW.chain.lookAt(b); VIEW.chain.scale.z = Math.max(0.01, a.distanceTo(b)); VIEW.chain.children[0].scale.z = 1 / VIEW.chain.scale.z; } }
+  // skärmskak (trauma²), bara förflyttning så att plockningen stämmer
+  FEEL.trauma = Math.max(0, FEEL.trauma - dt * 1.6); const sh = FEEL.trauma * FEEL.trauma * 0.28, t = GAME.time * 40;
+  camera.position.copy(camBase).addScaledVector(camRight, Math.sin(t * 1.3) * sh).addScaledVector(camUp, Math.sin(t * 1.7 + 2) * sh);
+}
+const clock = new THREE.Clock();
+function loop() { requestAnimationFrame(loop); tick(Math.min(clock.getDelta(), CONFIG.dtMax)); composer.render(); }
+
+function updateContinue() {
+  const s = GAME.loadSave(), b = $('btn-continue');
+  b.classList.toggle('hidden', !s || s.room === 0); if (s) b.textContent = F('cont', { n: s.room + 1 });
+}
+addEventListener('resize', () => { layout(); UI.placeTip(); });
+$('btn-start').onclick = () => GAME.newRun();
+$('btn-continue').onclick = () => GAME.continueRun();
+$('btn-next').onclick = () => GAME.nextRoom();
+$('btn-retry').onclick = () => GAME.restartRoom();
+$('btn-newrun').onclick = () => GAME.newRun();
+$('btn-again').onclick = () => GAME.newRun();
+$('btn-lang-start').onclick = () => GAME.toggleLanguage();
+$('btn-lang').onclick = () => GAME.toggleLanguage();
+$('btn-restart').onclick = () => GAME.restartRoom();
+$('btn-mute').onclick = () => UI.setMute(AUDIO.toggleMute());
+$('btn-music').onclick = () => { AUDIO.init(); UI.setMusic(AUDIO.toggleMusic()); };
+$('btn-undo').onclick = () => GAME.undo();
+$('btn-end').onclick = () => GAME.endTurn();
+['bash', 'hook', 'slam'].forEach((ab) => { $('ab-' + ab).onclick = () => GAME.select(ab); });
+document.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => AUDIO.init()));
+
+// Startskärmen visar rum 1 i bakgrunden
+GAME.S = GRID.create(0); GRID.initIntents(GAME.S); VIEW.build(GAME.S);
+applyText(); updateContinue(); UI.setMute(AUDIO.muted); UI.setMusic(AUDIO.musicOn); layout();
+UI.screen('screen-start'); $('loading').classList.add('hidden');
+loop();
+window.__cbBooted = true;
+window.__game = { GAME, GRID, VIEW, TELE, ANIM, AUDIO, UI, INPUT, CONFIG, TEXT, LANG, FEEL, camera, renderer, THREE, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+</script>
+</body>
+</html>
