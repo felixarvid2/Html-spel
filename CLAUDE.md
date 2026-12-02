@@ -5,6 +5,7 @@ Browser games, one folder per game, each game a single self-contained HTML file.
 | Game | Folder |
 |---|---|
 | Lyktbäraren (isometric lantern puzzle, three.js) | `lyktbararen/` |
+| Signal Lost (first-person horror/scouting, three.js, Web Audio) | `signal-lost/` |
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
 

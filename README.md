@@ -8,8 +8,11 @@ i Chrome, Edge eller Firefox.
 | Spel | Vad det är | Kom igång |
 |---|---|---|
 | [Lyktbäraren](lyktbararen/) | Ett isometriskt 3D-pussel om att tända runpelare på svävande ruiner, med syntetiserat ljud och generativ musik. | Öppna `lyktbararen/index.html` i webbläsaren. |
+| [Signal Lost](signal-lost/) | Skräck och spaning i förstaperson: hitta tre störsändare i en mörk, dimmig skog med ficklampa och signalmätare, utan att väcka det som lyssnar. Använd hörlurar. | Öppna `signal-lost/index.html` i webbläsaren. |
 
 ![Lyktbäraren](lyktbararen/docs/screenshot.jpg)
+
+![Signal Lost](signal-lost/docs/screenshot.jpg)
 
 ## Skills för Claude Code
 
