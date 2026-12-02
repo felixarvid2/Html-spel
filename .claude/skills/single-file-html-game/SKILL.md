@@ -21,7 +21,9 @@ Lyktbäraren (`lyktbararen/`) is the reference implementation.
   ```
   three r160+ has no UMD build (`three.min.js` is gone), so addons like `UnrealBloomPass` need the importmap.
   Show a readable message if the module has not booted after ~12 s (offline).
-- Text in the UI is Swedish (the owner's language); code comments may be Swedish or English.
+- Text in the UI is English by default, with Swedish as an option: all strings in a `TEXT = { en, sv }` table read
+  through `T(key)`, the language from `?lang=` or localStorage, a language button and the `L` key. See the
+  `TEXT` section in `lyktbararen/index.html`. Code comments may be Swedish or English.
 
 ## Code layout inside `<script type="module">`
 

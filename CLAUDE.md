@@ -1,10 +1,16 @@
 # Working in this repository
 
-Browser games, one folder per game, each game a single self-contained HTML file. UI text is Swedish.
+Browser games, one folder per game, each game a single self-contained HTML file.
+
+**Language: English is the default language in every game.** Swedish is offered as an option the player can
+switch to (a language button, the `L` key and `?lang=sv`, saved in localStorage). Keep all UI text in one `TEXT`
+table with `en` and `sv` entries, as in `lyktbararen/index.html`; never hard-code UI strings elsewhere. Code
+comments and the repository's READMEs may stay Swedish.
 
 | Game | Folder |
 |---|---|
 | Lyktbäraren (isometric lantern puzzle, three.js) | `lyktbararen/` |
+| FRACTURE (ray-marched SDF runner, GLSL via three.js, touch controls) | `fracture/` |
 | Bastion Protocol (3D tower defense, three.js) | `bastion-protocol/` |
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
@@ -19,5 +25,8 @@ Lyktbäraren moved here from https://github.com/felixarvid2/test with its histor
   `node <game>/test/play.js` (`THREE_DIR=<node_modules/three>` when the CDN is unreachable). Also check
   screenshots at 1280×720 and 390×844 and fail on console errors.
 - Keep each game's README (controls, level legend, screenshot) up to date.
+- List every new game in the table in the root `README.md`, with a screenshot.
+- Standing approval from the user: merge every pull request you open here into `main` (merge commit) without
+  asking first, once its tests pass.
 - Skills copied from GitHub keep their LICENSE file and are listed with source and licence in
   `.claude/skills/README.md`; only copy skills with an open licence, and read them before adding.

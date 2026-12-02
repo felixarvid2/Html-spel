@@ -1,22 +1,75 @@
 # Html-spel
 
-Webbläsarspel som var och ett ryms i en enda HTML-fil. Ingen installation behövs: öppna spelets `index.html`
-i Chrome, Edge eller Firefox.
+En samling webbläsarspel, där varje spel ryms i en enda HTML-fil. Grafik, texturer, ljud och musik skapas i
+koden när spelet startar, så det finns inga bild- eller ljudfiler att ladda ner och inget att installera eller
+bygga. Bibliotek som three.js hämtas från en CDN med fast version.
+
+Spela genom att öppna spelets `index.html` i Chrome, Edge eller Firefox. Spelen fungerar med tangentbord, mus
+och pekskärm. Texten i spelen är på engelska som standard, med svenska som val.
 
 ## Spel
 
-| Spel | Vad det är | Kom igång |
+| Spel | Vad det är | Teknik |
 |---|---|---|
-| [Lyktbäraren](lyktbararen/) | Ett isometriskt 3D-pussel om att tända runpelare på svävande ruiner, med syntetiserat ljud och generativ musik. | Öppna `lyktbararen/index.html` i webbläsaren. |
-| [Bastion Protocol](bastion-protocol/) | Ett tower defense-spel i 3D på en svävande basaltö: tre torntyper med uppgraderingar, tio vågor, EMP-puls och oändligt läge. | Öppna `bastion-protocol/index.html` i webbläsaren. |
+| [Lyktbäraren](lyktbararen/) (Lanternbearer) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
+| [FRACTURE](fracture/) | Snabbt arkadspel i 3D. Styr en energikärna över svävande plattformar, samla skärvor, undvik faror och nå portalen. Fem sektorer, pekkontroller för mobil. | Ray marching av SDF i en GLSL-shader (three.js r160 för kontexten), Web Audio |
+| [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
 
-![Lyktbäraren](lyktbararen/docs/screenshot.jpg)
+### Lyktbäraren
 
-![Bastion Protocol](bastion-protocol/docs/screenshot.jpg)
+![Lyktbäraren, bana 1: lyktbäraren vid en runpelare](lyktbararen/docs/screenshot.jpg)
+
+| | |
+|---|---|
+| ![Alla tre pelare tända och portalen öppen](lyktbararen/docs/portal.jpg) | ![Bana 2: ett runblock på en tryckplatta har väckt bron](lyktbararen/docs/bana2.jpg) |
+| Bana 1: alla pelare tända, portalen är öppen | Bana 2: ett block på plattan har väckt bron |
+| ![Bana 3: en svävande sten bär spelaren mellan öarna](lyktbararen/docs/bana3.jpg) | <img src="lyktbararen/docs/mobil.jpg" alt="Lyktbäraren på en mobil" width="200"> |
+| Bana 3: en svävande sten fraktar spelaren | I mobilen styrs spelet med tryck |
+
+Styrning, banornas uppbyggnad och tester finns i [spelets README](lyktbararen/README.md).
+
+### FRACTURE
+
+![FRACTURE, sektor 5: tunnel av spruckna ringar, en guldring och ett taggklot](fracture/docs/screenshot.jpg)
+
+Hela världen ritas av en fragment-shader som ray-marchar signed distance functions. Styrning, sektorer, rendering
+och kollisioner beskrivs i [spelets README](fracture/README.md).
+
+### Bastion Protocol
+
+![Bastion Protocol: torn längs den lysande energibanan, artilleritornets räckvidd och kristallkärnan](bastion-protocol/docs/screenshot.jpg)
+
+Torn, fiender, vågor, styrning och kartans uppbyggnad beskrivs i [spelets README](bastion-protocol/README.md).
+
+## Hur ett spel är byggt
+
+- En mapp per spel med `index.html`, en `README.md`, skärmdumpar i `docs/` och ett test i `test/play.js`.
+- Koden i `index.html` är uppdelad i delarna CONFIG, AUDIO, ASSETS, WORLD, PLAYER, INPUT, LOOP och UI.
+- Spellogiken går i `tick(dt)` med begränsat tidssteg, och varje spel har ett felsöknings-API med `step(n)` så
+  att testerna kan spela igenom alla banor utan att vänta i realtid.
+
+## Lägga till ett nytt spel
+
+1. Kopiera [mallen](.claude/skills/single-file-html-game/template.html) till en ny mapp, till exempel
+   `mitt-spel/index.html`.
+2. Följ [skillen för spel i en fil](.claude/skills/single-file-html-game/SKILL.md).
+3. Skriv `test/play.js` som spelar igenom alla banor, och lägg till spelet i tabellen ovan.
+
+## Tester
+
+Testerna använder Playwright och Chromium:
+
+```bash
+node lyktbararen/test/play.js
+node fracture/test/play.js
+node bastion-protocol/test/play.js
+```
+
+Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
 
 ## Skills för Claude Code
 
 [`.claude/skills/`](.claude/skills/) innehåller skills för den här sortens projekt: hur ett spel i en enda fil
-byggs (med en mall att utgå från), ljud och musik i Web Audio, procedurella texturer, testning med Playwright,
-three.js-fällor och publicering som artifakt. Där finns också skills hämtade från GitHub. Se
+byggs, ljud och musik med Web Audio, procedurella texturer, testning med Playwright, fällor i three.js och
+publicering som Claude-artifakt. Där finns också skills hämtade från GitHub. Se
 [översikten](.claude/skills/README.md) för källor och licenser.
