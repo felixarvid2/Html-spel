@@ -12,6 +12,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | Spel | Vad det är | Teknik |
 |---|---|---|
 | [Lyktbäraren](lyktbararen/) (Lanternbearer) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
+| [FRACTURE](fracture/) | Snabbt arkadspel i 3D. Styr en energikärna över svävande plattformar, samla skärvor, undvik faror och nå portalen. Fem sektorer, pekkontroller för mobil. | Ray marching av SDF i en GLSL-shader (three.js r160 för kontexten), Web Audio |
 
 ### Lyktbäraren
 
@@ -25,6 +26,13 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | Bana 3: en svävande sten fraktar spelaren | I mobilen styrs spelet med tryck |
 
 Styrning, banornas uppbyggnad och tester finns i [spelets README](lyktbararen/README.md).
+
+### FRACTURE
+
+![FRACTURE, sektor 5: tunnel av spruckna ringar, en guldring och ett taggklot](fracture/docs/screenshot.jpg)
+
+Hela världen ritas av en fragment-shader som ray-marchar signed distance functions. Styrning, sektorer, rendering
+och kollisioner beskrivs i [spelets README](fracture/README.md).
 
 ## Hur ett spel är byggt
 
@@ -46,6 +54,7 @@ Testerna använder Playwright och Chromium:
 
 ```bash
 node lyktbararen/test/play.js
+node fracture/test/play.js
 ```
 
 Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
