@@ -1,0 +1,22 @@
+# Working in this repository
+
+Browser games, one folder per game, each game a single self-contained HTML file. UI text is Swedish.
+
+| Game | Folder |
+|---|---|
+| Lyktbäraren (isometric lantern puzzle, three.js) | `lyktbararen/` |
+
+Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
+
+## How to work
+
+- Read `.claude/skills/README.md` for the skills and when each applies. Start new games from
+  `.claude/skills/single-file-html-game/template.html` and follow that skill's rules: no external asset files,
+  libraries pinned on a CDN importmap, logic in `tick(dt)` with clamped dt, game-time timers, a debug API with
+  `step(n)`.
+- Every game has `test/play.js` (Playwright, plays through all levels). Run it after each change:
+  `node <game>/test/play.js` (`THREE_DIR=<node_modules/three>` when the CDN is unreachable). Also check
+  screenshots at 1280×720 and 390×844 and fail on console errors.
+- Keep each game's README (controls, level legend, screenshot) up to date.
+- Skills copied from GitHub keep their LICENSE file and are listed with source and licence in
+  `.claude/skills/README.md`; only copy skills with an open licence, and read them before adding.

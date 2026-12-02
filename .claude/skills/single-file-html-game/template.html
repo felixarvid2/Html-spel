@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nytt spel</title>
+<style>
+  :root { --bg: #06171d; --ink: #e6f2ee; --accent: #ffb45a; --panel: rgba(6, 24, 30, 0.72); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: Georgia, serif; }
+  body { touch-action: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #score { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); padding: 8px 14px; border-radius: 999px; background: var(--panel); }
+  .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(4, 14, 18, 0.8); text-align: center; padding: 16px; }
+  .btn { font: inherit; font-size: 18px; min-height: 48px; padding: 12px 32px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="hud" class="hidden"><div id="score">0/3</div></div>
+<div id="screen-start" class="screen"><div><h1>Nytt spel</h1><button class="btn" id="btn-start">Börja</button></div></div>
+<div id="screen-win" class="screen hidden"><div><h2>Klart!</h2><button class="btn" id="btn-again">Spela igen</button></div></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================== CONFIG ============================== */
+const CONFIG = {
+  speed: 3, radius: 0.25, dtMax: 1 / 20, viewSize: 10,
+  saveKey: 'nytt-spel.level',
+  levels: [
+    { name: 'Första banan', map: [
+      '.......',
+      '.#####.',
+      '.#S.*#.',
+      '.#*.##.',
+      '.###*#.',
+      '.......',
+    ] },
+  ],
+};
+
+/* ============================== AUDIO =============================== */
+const AUDIO = (() => {
+  let ctx = null, master;
+  return {
+    init() {
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.8; master.connect(ctx.destination);
+    },
+    blip(f = 660) {
+      if (!ctx) return;
+      const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.15, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.45);
+    },
+  };
+})();
+
+/* ============================== ASSETS ============================== */
+const ASSETS = {
+  floor: new THREE.MeshStandardMaterial({ color: 0x5d6b68, roughness: 0.9 }),
+  gem: new THREE.MeshStandardMaterial({ color: 0x9ffff0, emissive: 0x2cf2c8, emissiveIntensity: 1.2 }),
+  hero: new THREE.MeshStandardMaterial({ color: 0xffb45a, roughness: 0.6 }),
+  tile: new THREE.BoxGeometry(1, 0.4, 1).translate(0, -0.2, 0),
+};
+
+/* ============================== WORLD =============================== */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c3039);
+scene.add(new THREE.HemisphereLight(0x7fc0c4, 0x3a2a20, 1.4));
+const sun = new THREE.DirectionalLight(0xffc080, 1.2); sun.position.set(6, 8, -3); scene.add(sun);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+const ISO = new THREE.Vector3(1, 1, 1).normalize();
+const camTarget = new THREE.Vector3();
+
+const WORLD = {
+  group: null, grid: [], gems: [], start: new THREE.Vector3(),
+  ch(c, r) { return (this.grid[r] && this.grid[r][c]) || '.'; },
+  walkable(x, z) { return this.ch(Math.round(x), Math.round(z)) !== '.'; },
+  canStand(x, z) { const R = CONFIG.radius; return [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].every(([a, b]) => this.walkable(x + a, z + b)); },
+  build(i) {
+    if (this.group) scene.remove(this.group);
+    this.group = new THREE.Group(); scene.add(this.group);
+    this.grid = CONFIG.levels[i].map.map((row) => row.split('')); this.gems = [];
+    this.grid.forEach((row, r) => row.forEach((ch, c) => {
+      if (ch === '.') return;
+      const m = new THREE.Mesh(ASSETS.tile, ASSETS.floor); m.position.set(c, 0, r); this.group.add(m);
+      if (ch === 'S') this.start.set(c, 0, r);
+      if (ch === '*') { const g = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), ASSETS.gem); g.position.set(c, 0.4, r); this.group.add(g); this.gems.push(g); }
+    }));
+  },
+  update(dt, t) { this.gems.forEach((g, k) => { g.rotation.y += dt * 2; g.position.y = 0.4 + Math.sin(t * 2 + k) * 0.06; }); },
+};
+
+/* ============================== PLAYER ============================== */
+const PLAYER = { mesh: new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.4, 4, 8), ASSETS.hero), pos: new THREE.Vector3() };
+scene.add(PLAYER.mesh);
+
+/* ============================== INPUT =============================== */
+const INPUT = (() => {
+  const keys = new Set(), MAP = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+  addEventListener('keydown', (e) => { if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); } if (e.code === 'KeyR') GAME.load(GAME.level); });
+  addEventListener('keyup', (e) => keys.delete(MAP[e.code]));
+  addEventListener('blur', () => keys.clear());
+  const RIGHT = new THREE.Vector3(1, 0, -1).normalize(), UP = new THREE.Vector3(-1, 0, -1).normalize();
+  return {
+    dir(out) {
+      const x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0);
+      out.set(0, 0, 0); if (x || y) out.addScaledVector(RIGHT, x).addScaledVector(UP, y).normalize(); return out;
+    },
+  };
+})();
+
+/* ============================== UI ================================== */
+const UI = {
+  score: document.getElementById('score'),
+  show(id, on) { document.getElementById(id).classList.toggle('hidden', !on); },
+};
+
+/* ============================== GAME ================================ */
+const GAME = {
+  state: 'title', level: 0, time: 0, got: 0, timers: [],
+  after(sec, fn) { this.timers.push({ at: this.time + sec, fn }); },
+  load(i) {
+    this.level = i; this.got = 0; this.timers = [];
+    WORLD.build(i); PLAYER.pos.copy(WORLD.start); camTarget.copy(PLAYER.pos);
+    UI.score.textContent = `0/${WORLD.gems.length}`;
+    try { localStorage.setItem(CONFIG.saveKey, String(i)); } catch (e) { /* privat läge */ }
+  },
+  begin(i) { AUDIO.init(); this.load(i); this.state = 'play'; UI.show('screen-start', false); UI.show('screen-win', false); UI.show('hud', true); },
+  update(dt) {
+    const d = INPUT.dir(new THREE.Vector3()), P = PLAYER.pos;
+    const nx = P.x + d.x * CONFIG.speed * dt; if (WORLD.canStand(nx, P.z)) P.x = nx;
+    const nz = P.z + d.z * CONFIG.speed * dt; if (WORLD.canStand(P.x, nz)) P.z = nz;
+    for (const g of WORLD.gems) if (g.visible && Math.hypot(g.position.x - P.x, g.position.z - P.z) < 0.4) {
+      g.visible = false; this.got++; AUDIO.blip(520 + this.got * 120);
+      UI.score.textContent = `${this.got}/${WORLD.gems.length}`;
+      if (this.got === WORLD.gems.length) this.after(0.6, () => { this.state = 'win'; UI.show('screen-win', true); });
+    }
+  },
+};
+
+/* ============================== LOOP ================================ */
+function resize() {
+  const w = innerWidth, h = innerHeight, a = w / h, vh = Math.max(CONFIG.viewSize, 8 / a);
+  renderer.setSize(w, h);
+  Object.assign(camera, { left: -vh * a / 2, right: vh * a / 2, top: vh / 2, bottom: -vh / 2 }); camera.updateProjectionMatrix();
+}
+function tick(dt) {
+  GAME.time += dt;
+  const due = GAME.timers.filter((x) => x.at <= GAME.time);
+  GAME.timers = GAME.timers.filter((x) => x.at > GAME.time); due.forEach((x) => x.fn());
+  if (GAME.state === 'play') GAME.update(dt);
+  WORLD.update(dt, GAME.time);
+  PLAYER.mesh.position.set(PLAYER.pos.x, 0.38, PLAYER.pos.z);
+  camTarget.lerp(PLAYER.pos, 1 - Math.exp(-dt * 4.5));
+  camera.position.copy(camTarget).addScaledVector(ISO, 40); camera.lookAt(camTarget);
+}
+const clock = new THREE.Clock();
+function loop() { requestAnimationFrame(loop); tick(Math.min(clock.getDelta(), CONFIG.dtMax)); renderer.render(scene, camera); }
+
+addEventListener('resize', resize); resize();
+let saved = 0; try { saved = +localStorage.getItem(CONFIG.saveKey) || 0; } catch (e) { saved = 0; }
+GAME.load(Math.min(saved, CONFIG.levels.length - 1));
+document.getElementById('btn-start').onclick = () => GAME.begin(GAME.level);
+document.getElementById('btn-again').onclick = () => GAME.begin(0);
+loop();
+window.__game = { GAME, WORLD, PLAYER, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+</script>
+</body>
+</html>
