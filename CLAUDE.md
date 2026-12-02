@@ -18,5 +18,8 @@ Lyktbäraren moved here from https://github.com/felixarvid2/test with its histor
   `node <game>/test/play.js` (`THREE_DIR=<node_modules/three>` when the CDN is unreachable). Also check
   screenshots at 1280×720 and 390×844 and fail on console errors.
 - Keep each game's README (controls, level legend, screenshot) up to date.
+- List every new game in the table in the root `README.md`, with a screenshot.
+- Standing approval from the user: merge every pull request you open here into `main` (merge commit) without
+  asking first, once its tests pass.
 - Skills copied from GitHub keep their LICENSE file and are listed with source and licence in
   `.claude/skills/README.md`; only copy skills with an open licence, and read them before adding.
