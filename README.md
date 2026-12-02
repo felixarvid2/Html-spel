@@ -5,13 +5,13 @@ koden när spelet startar, så det finns inga bild- eller ljudfiler att ladda ne
 bygga. Bibliotek som three.js hämtas från en CDN med fast version.
 
 Spela genom att öppna spelets `index.html` i Chrome, Edge eller Firefox. Spelen fungerar med tangentbord, mus
-och pekskärm, och texten i dem är på svenska.
+och pekskärm. Texten i spelen är på engelska som standard, med svenska som val.
 
 ## Spel
 
 | Spel | Vad det är | Teknik |
 |---|---|---|
-| [Lyktbäraren](lyktbararen/) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
+| [Lyktbäraren](lyktbararen/) (Lanternbearer) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
 
 ### Lyktbäraren
 

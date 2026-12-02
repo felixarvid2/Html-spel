@@ -1,10 +1,12 @@
-# Lyktbäraren
+# Lyktbäraren (Lanternbearer)
 
 ![Skärmdump från Lyktbäraren](docs/screenshot.jpg)
 
 Ett stämningsfullt isometriskt pussel- och utforskningsspel i 3D. Du är en ensam utforskare med en glödande lykta på svävande, mossbelagda stenruiner med vattenfall.
 
 Hela spelet är en enda HTML-fil, `index.html` (ca 105 kB). Three.js r160 laddas från ett CDN (jsDelivr) via en importmap, så det behöver internet första gången. Inga andra externa filer används: all geometri byggs av Three.js-primitiver, texturer ritas på canvas och alla ljud syntetiseras med Web Audio.
+
+Spelet är på engelska som standard och heter då *Lanternbearer*. Svenska väljs med knappen **SV** i spelet, länken *Spela på svenska* på startskärmen, tangenten **L** eller adressen `index.html?lang=sv`. Valet sparas i webbläsaren.
 
 Designen bygger på ett designdokument och konceptbilder (svävande ruiner, turkos dimma, varmt bärnstensfärgat lyktljus och självlysande mossa).
 
@@ -36,6 +38,7 @@ Framsteg sparas i webbläsaren (localStorage). Startskärmen har knappen **Forts
 | R | Börja om banan. |
 | M | Ljud av/på. |
 | N | Musik av/på. |
+| L | Byt språk (engelska/svenska). |
 
 På pekskärm trycker du på pratbubblan för att utföra åtgärden.
 

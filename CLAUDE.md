@@ -1,6 +1,11 @@
 # Working in this repository
 
-Browser games, one folder per game, each game a single self-contained HTML file. UI text is Swedish.
+Browser games, one folder per game, each game a single self-contained HTML file.
+
+**Language: English is the default language in every game.** Swedish is offered as an option the player can
+switch to (a language button, the `L` key and `?lang=sv`, saved in localStorage). Keep all UI text in one `TEXT`
+table with `en` and `sv` entries, as in `lyktbararen/index.html`; never hard-code UI strings elsewhere. Code
+comments and the repository's READMEs may stay Swedish.
 
 | Game | Folder |
 |---|---|
