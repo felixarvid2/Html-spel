@@ -10,6 +10,7 @@ comments and the repository's READMEs may stay Swedish.
 | Game | Folder |
 |---|---|
 | Lyktbäraren (isometric lantern puzzle, three.js) | `lyktbararen/` |
+| FRACTURE (ray-marched SDF runner, GLSL via three.js, touch controls) | `fracture/` |
 | Cinder & Brass (turn-based tactics, push enemies into the abyss, three.js) | `cinder-brass/` |
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
