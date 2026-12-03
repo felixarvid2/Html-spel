@@ -14,6 +14,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | [Lyktbäraren](lyktbararen/) (Lanternbearer) | Isometriskt 3D-pussel. Bär en lykta över svävande ruiner, tänd runpelarna, flytta block och väck sovande broar. Tre banor. | three.js r160, Web Audio |
 | [FRACTURE](fracture/) | Snabbt arkadspel i 3D. Styr en energikärna över svävande plattformar, samla skärvor, undvik faror och nå portalen. Fem sektorer, pekkontroller för mobil. | Ray marching av SDF i en GLSL-shader (three.js r160 för kontexten), Web Audio |
 | [Cinder & Brass](cinder-brass/) (Glöd & Mässing) | Turordningsbaserad taktik i 3D. Fienderna visar sin nästa attack på golvet; knuffa dem ner i avgrunden, in i pelare, fällor och varandra. Fem rum. | three.js r160, Web Audio |
+| [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
 
 ### Lyktbäraren
 
@@ -48,6 +49,12 @@ och kollisioner beskrivs i [spelets README](fracture/README.md).
 
 Regler, förmågor, rumskartor och tester finns i [spelets README](cinder-brass/README.md).
 
+### Bastion Protocol
+
+![Bastion Protocol: torn längs den lysande energibanan, artilleritornets räckvidd och kristallkärnan](bastion-protocol/docs/screenshot.jpg)
+
+Torn, fiender, vågor, styrning och kartans uppbyggnad beskrivs i [spelets README](bastion-protocol/README.md).
+
 ## Hur ett spel är byggt
 
 - En mapp per spel med `index.html`, en `README.md`, skärmdumpar i `docs/` och ett test i `test/play.js`.
@@ -70,6 +77,7 @@ Testerna använder Playwright och Chromium:
 node lyktbararen/test/play.js
 node fracture/test/play.js
 node cinder-brass/test/play.js
+node bastion-protocol/test/play.js
 ```
 
 Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
