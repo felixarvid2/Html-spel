@@ -15,6 +15,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | [FRACTURE](fracture/) | Snabbt arkadspel i 3D. Styr en energikärna över svävande plattformar, samla skärvor, undvik faror och nå portalen. Fem sektorer, pekkontroller för mobil. | Ray marching av SDF i en GLSL-shader (three.js r160 för kontexten), Web Audio |
 | [Cinder & Brass](cinder-brass/) (Glöd & Mässing) | Turordningsbaserad taktik i 3D. Fienderna visar sin nästa attack på golvet; knuffa dem ner i avgrunden, in i pelare, fällor och varandra. Fem rum. | three.js r160, Web Audio |
 | [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
+| [Ashen Crown](ashen-crown/) (Askkronan) | Isometriskt action-rollspel. Tre klasser med egna förmågor, två vapen med sällsynthet och slumpade egenskaper, ett läger med uppdragsgivare, smed och alkemist, tre zoner med fyra fiendetyper och tre bossar. Sparas i webbläsaren. | three.js r160 med bloom och skuggor, canvastexturer, Web Audio med generativ musik |
 | [Aether & Iron](aether-iron/) (Eter & Järn) | Isometriskt rollspel där ångteknik och magi krockar. Skapa en figur, prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar, värva två följeslagare och välj ett av fyra slut. Fyra områden, sju uppdrag, världskarta med bakhåll. | three.js r160 med bloom, canvastexturer och porträtt, Web Audio |
 
 ### Lyktbäraren
@@ -56,6 +57,17 @@ Regler, förmågor, rumskartor och tester finns i [spelets README](cinder-brass/
 
 Torn, fiender, vågor, styrning och kartans uppbyggnad beskrivs i [spelets README](bastion-protocol/README.md).
 
+### Ashen Crown
+
+![Ashen Crown: Väktaren slåss mot askskelett i De sjunkna ruinerna](ashen-crown/docs/screenshot.jpg)
+
+| | |
+|---|---|
+| ![Lägret med Elder Maren, smeden och alkemisten](ashen-crown/docs/camp.jpg) | ![Malgrith, den ihålige kungen, i Askcitadellet](ashen-crown/docs/boss-malgrith.jpg) |
+| Lägret Fristaden | Slutbossen Malgrith |
+
+Klasser, vapen, fiender, bossar, styrning och kartor beskrivs i [spelets README](ashen-crown/README.md).
+
 ### Aether & Iron
 
 ![Aether & Iron: spelaren och Seraphine på torget i Blackford i skymningen](aether-iron/docs/screenshot.jpg)
@@ -91,6 +103,7 @@ node lyktbararen/test/play.js
 node fracture/test/play.js
 node cinder-brass/test/play.js
 node bastion-protocol/test/play.js
+node ashen-crown/test/play.js
 node aether-iron/test/play.js
 ```
 
