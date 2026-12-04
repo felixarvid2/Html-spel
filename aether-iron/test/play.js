@@ -1,0 +1,308 @@
+// Spelar igenom huvuduppdraget via spelets egen logik: skapar en figur, pratar, strider (realtid och turbaserat),
+// tillverkar, sparar/laddar, reser med bakhåll och når ett slut.
+// Kör: node aether-iron/test/play.js   (THREE_DIR=<node_modules/three> för att köra utan internet)
+// SHOTS=<mapp> sparar skärmdumpar (1280×720 och 390×844) under spelets gång.
+const { chromium, devices } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const errors = [];
+  const SHOTS = process.env.SHOTS; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  async function open(viewport, extra = {}) {
+    const page = await browser.newPage({ viewport, ...extra });
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    if (process.env.THREE_DIR) {
+      await page.route('https://cdn.jsdelivr.net/npm/three@0.160.0/**', (r) => r.fulfill({
+        status: 200, contentType: 'application/javascript',
+        body: fs.readFileSync(path.join(process.env.THREE_DIR, r.request().url().split('three@0.160.0/')[1])),
+      }));
+    }
+    await page.goto('file://' + path.resolve(__dirname, '../index.html'), { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.waitForFunction(() => window.__aiBooted, null, { timeout: 60000 });
+    await page.evaluate(() => localStorage.removeItem('aether-iron.save'));
+    // testhjälpare i sidan
+    await page.evaluate(() => {
+      const G = window.__game, { GAME, WORLD, ACTORS, COMBAT, DIALOGUE, UI, CHAR } = G;
+      const t = window.__t = { heals: 0 };
+      t.run = (cond, max = 3000) => { for (let i = 0; i < max; i++) { if (cond()) return true; G.step(1); } return cond(); };
+      t.actor = (npc) => ACTORS.list.find((a) => a.npc === npc && !a.dead);
+      t.talkTo = (npc) => { const a = t.actor(npc); if (!a) throw new Error('no npc ' + npc); GAME.click({ actor: a }); if (!t.run(() => DIALOGUE.open, 1500)) throw new Error('never reached ' + npc + ' at ' + ACTORS.tile(a) + ' from ' + ACTORS.tile(GAME.player) + ' ' + JSON.stringify({ combat: COMBAT.active, path: GAME.player.path, pend: GAME.player.pending && [GAME.player.pending.c, GAME.player.pending.r], state: GAME.state, mode: GAME.mode, hostile: t.hostiles().map((h) => h.ftype + '@' + ACTORS.tile(h)), party: GAME.party().map((p) => ACTORS.tile(p).join()) })); return DIALOGUE.st.id; };
+      t.opts = () => DIALOGUE.st.opts.map((o) => o.t);
+      t.pick = (key) => { const i = DIALOGUE.st.opts.findIndex((o) => o.t === key); if (i < 0) throw new Error(`option ${key} missing in ${DIALOGUE.st.id}.${DIALOGUE.st.node}: ${t.opts()}`); const b = document.querySelectorAll('#dlg-opts .opt')[i]; if (b && b.disabled) throw new Error(`option ${key} is disabled in ${DIALOGUE.st.id}.${DIALOGUE.st.node}`); DIALOGUE.choose(i); G.step(2); };
+      t.say = (npc, ...keys) => { t.talkTo(npc); for (const k of keys) t.pick(k); if (DIALOGUE.open) DIALOGUE.close(); G.step(2); };
+      t.useObject = (kind) => { const o = WORLD.objects.find((x) => x.def.kind === kind); const [c, r] = (o.def.tiles || [[o.def.c, o.def.r]])[0]; GAME.click({ tile: [c, r] }); if (!t.run(() => DIALOGUE.open, 1500)) throw new Error('never reached object ' + kind); };
+      t.chest = (id) => { const s = WORLD.chests.find((x) => x.def.id === id); GAME.click({ tile: [s.def.c, s.def.r] }); return t.run(() => UI.panel === 'loot' || DIALOGUE.open || s.opened, 1500); };
+      t.zone = (id, opts = { safe: true }) => { GAME.travel(id, opts); if (!t.run(() => WORLD.id === (opts.ambush ? 'road' : id) && GAME.player, 120)) throw new Error('travel failed to ' + id); G.step(3); };
+      t.walk = (c, r) => { GAME.walkTo(c, r); t.run(() => !ACTORS.moving(GAME.player), 1500); return ACTORS.tile(GAME.player); };
+      t.hostiles = () => ACTORS.list.filter((a) => a.hostile && !a.dead);
+      t.nearest = () => t.hostiles().sort((a, b) => COMBAT.dist(a, GAME.player) - COMBAT.dist(b, GAME.player))[0];
+      // strid tills inga fiender finns kvar; spelaren får fuskhelas om livet sjunker under 50 %
+      t.fight = (max = 20000) => {
+        const P = GAME.player; let tbTurns = 0, i = 0;
+        for (; i < max; i++) {
+          if (!t.hostiles().length && !COMBAT.active) break;
+          if (P.hp < P.maxHp * 0.5) { COMBAT.setHp(P, P.maxHp); t.heals++; }
+          for (const c of GAME.comps) if (c.hp < c.maxHp * 0.3 && !c.dead) COMBAT.setHp(c, c.maxHp);
+          const tgt = t.nearest();
+          if (COMBAT.active && GAME.mode === 'tb') {
+            if (COMBAT.turn === P && !ACTORS.moving(P) && !P.order && (P.wait || 0) <= 0) {
+              const ap = P.ap; if (tgt && ap > 0) GAME.order({ type: 'attack', target: tgt });
+              if (P.ap === ap && !ACTORS.moving(P)) { COMBAT.endTurn(); tbTurns++; }
+            }
+          } else if (tgt && (!P.order || !P.order.target || P.order.target.dead)) GAME.order({ type: 'attack', target: tgt });
+          G.step(1);
+        }
+        return { frames: i, tbTurns, left: t.hostiles().length, active: COMBAT.active };
+      };
+      t.exit = (to) => { t.from = WORLD.id; for (const it of WORLD.interact.values()) if (it.type === 'exit' && it.ref.to === to) { GAME.walkTo(it.c, it.r); return t.run(() => WORLD.id !== 'road' && WORLD.id !== t.from || UI.panel === 'map', 2500); } return false; };
+    });
+    return page;
+  }
+  let failed = false;
+  const check = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) failed = true; };
+  const shot = async (page, name) => { if (SHOTS) { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };
+  const ev = (page, fn, arg) => page.evaluate(fn, arg).catch((e) => { check(false, e.message.split('\n')[0]); return null; });
+
+  const page = await open({ width: 1280, height: 720 });
+
+  // ---------- språk ----------
+  const lang = await page.evaluate(() => {
+    const h1 = () => document.querySelector('#screen-title h1').textContent, out = { lang: document.documentElement.lang, h1: h1(), title: document.title, newGame: document.getElementById('btn-new').textContent };
+    document.getElementById('btn-lang-start').click();
+    out.svH1 = h1(); out.svNew = document.getElementById('btn-new').textContent; out.saved = localStorage.getItem('aether-iron.lang'); out.svLang = document.documentElement.lang;
+    document.getElementById('btn-lang-start').click(); out.back = document.getElementById('btn-new').textContent;
+    return out;
+  });
+  check(lang.lang === 'en' && lang.h1 === 'Aether & Iron' && lang.title === 'Aether & Iron' && lang.newGame === 'New Game' && lang.svH1 === 'Eter & Järn' &&
+    lang.svNew === 'Nytt spel' && lang.saved === 'sv' && lang.svLang === 'sv' && lang.back === 'New Game', 'language: English by default, Swedish as an option ' + JSON.stringify(lang));
+
+  // alla texter finns på båda språken, även varje dialognod och varje svarsalternativ
+  const texts = await page.evaluate(() => {
+    const { TEXT, CONFIG, DIALOGUE } = window.__game, miss = [];
+    const need = (k) => { if (!(k in TEXT.en) || !(k in TEXT.sv) || !TEXT.sv[k]) miss.push(k); };
+    for (const [id, d] of Object.entries(DIALOGUE.D)) for (const [node, n] of Object.entries(d.n)) {
+      if (typeof n.t !== 'function') need(n.t || `d.${id}.${node}`);
+      for (const o of n.o) if (o.t !== 'leave') need(o.t);
+    }
+    for (const z of Object.keys(CONFIG.zones)) need('zone_' + z), need('zsub_' + z);
+    for (const [id, it] of Object.entries(CONFIG.items)) if (it.kind !== 'natural') need('i_' + id);
+    for (const id of Object.keys(CONFIG.spells)) need('s_' + id), need('sd_' + id);
+    for (const id of Object.keys(CONFIG.foes)) need('f_' + id);
+    for (const q of window.__game.QUESTS.order) { need('q_' + q); for (let s = 0; s < window.__game.QUESTS.defs[q]; s++) need(`q_${q}_${s}`); }
+    for (const k of ['main', 'boiler', 'debt', 'vermin']) need(`q_${k}_1`);
+    return miss;
+  });
+  check(texts.length === 0, 'every dialogue line, option, item, zone and quest step exists in English and Swedish ' + texts.join(','));
+
+  // ---------- kartor: allt som går att besöka nås från ingångarna ----------
+  const maps = await page.evaluate(() => {
+    const { WORLD, CONFIG, GAME } = window.__game, bad = [];
+    for (const [id, def] of Object.entries(CONFIG.zones)) {
+      GAME.flags = { gateOpen: 1, drainOpen: 1, depotOpen: 1 };
+      WORLD.build(id); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
+      const W = WORLD.W, H = WORLD.H, seen = new Uint8Array(W * H), q = [];
+      for (const sp of Object.values(def.spawns)) { if (WORLD.blocked(sp[0], sp[1])) bad.push(`${id}: spawn ${sp} blocked`); else { seen[sp[1] * W + sp[0]] = 1; q.push(sp); } }
+      while (q.length) { const [c, r] = q.pop(); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = c + dx, z = r + dz; if (x < 0 || z < 0 || x >= W || z >= H || seen[z * W + x] || WORLD.blocked(x, z)) continue; seen[z * W + x] = 1; q.push([x, z]); } }
+      const near = (c, r) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(([dx, dz]) => seen[(r + dz) * W + c + dx]);
+      for (const [n, d] of Object.entries(CONFIG.npcs)) if (d.zone === id && !near(d.c, d.r)) bad.push(`${id}: npc ${n}`);
+      for (const f of def.foes) if (!near(f.c, f.r)) bad.push(`${id}: foe ${f.id}`);
+      for (const c of def.chests) if (!near(c.c, c.r)) bad.push(`${id}: chest ${c.id}`);
+      for (const p of def.pickups) if (!seen[p.r * W + p.c]) bad.push(`${id}: pickup ${p.id}`);
+      for (const o of def.objects) for (const [c, r] of o.tiles || [[o.c, o.r]]) if (!near(c, r)) bad.push(`${id}: object ${o.kind}`);
+      for (const e of def.exits) for (const [c, r] of e.tiles) if (!seen[r * W + c]) bad.push(`${id}: exit ${e.to} ${c},${r}`);
+    }
+    // stängd stadsport: utifrån nås bara vakten, porten och kloaken
+    GAME.flags = {}; WORLD.build('blackford'); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
+    const p1 = WORLD.path(17, 31, 17, 20, null), p2 = WORLD.path(17, 31, 16, 26, null);
+    if (p1) bad.push('blackford: city reachable with the gate shut');
+    GAME.flags = { drainOpen: 1 }; WORLD.build('blackford'); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
+    if (!WORLD.path(17, 31, 17, 20, null)) bad.push('blackford: drain does not lead into the city');
+    GAME.flags = {};
+    return bad;
+  });
+  check(maps.length === 0, 'maps: every NPC, foe, chest, object, pickup and exit is reachable; the gate and the drain gate the city ' + maps.join('; '));
+
+  // ---------- figurskapande ----------
+  await page.click('#btn-new');
+  await page.click('[data-bg="mechanic"]');
+  for (const k of ['a.str', 'a.str', 'a.dex', 'a.dex', 'a.con', 's.persuasion', 's.persuasion', 's.persuasion', 's.repair']) await page.click(`[data-c="${k}:1"]`);
+  await page.fill('#create-name', 'Ada Quill');
+  await shot(page, 'create');
+  await page.click('#btn-begin');
+  const start = await page.evaluate(() => { const { CHAR, GAME, WORLD } = window.__game; window.__game.step(30); return { name: CHAR.s.name, bg: CHAR.s.bg, str: CHAR.s.attrs.str, rep: CHAR.s.skills.repair, pers: CHAR.s.skills.persuasion, zone: WORLD.id, state: GAME.state, apt: CHAR.apt(), schem: CHAR.s.schem.length, hp: GAME.player.hp }; });
+  check(start.name === 'Ada Quill' && start.bg === 'mechanic' && start.str === 7 && start.rep === 3 && start.pers === 3 && start.zone === 'crash' && start.state === 'play' && start.apt === -24 && start.hp > 0,
+    'character creation: background, points and name carry into the game ' + JSON.stringify(start));
+
+  // ---------- olycksplatsen ----------
+  const crash = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, UI, WORLD, ACTORS } = window.__game, t = window.__t, out = {};
+    t.talkTo('wren'); out.dlg = document.getElementById('dialogue').classList.contains('hidden') === false;
+    out.svOpt = (() => { UI.toggleLanguage(); const s = document.querySelector('#dlg-opts .opt').textContent; UI.toggleLanguage(); return s; })();
+    for (const k of ['o.wren.help', 'o.wren.sphere', 'o.wren.go', 'o.wren.promise']) t.pick(k);
+    window.__game.DIALOGUE.close(); out.core = CHAR.count('core'); out.main = QUESTS.stage('main');
+    // ta upp skärvan och örterna genom att gå dit
+    for (const id of ['shard', 'h1', 'h2']) { const p = WORLD.pickups.find((x) => x.def.id === id); if (p) { GAME.click({ tile: [p.def.c, p.def.r] }); t.run(() => !WORLD.pickups.includes(p), 2500); } }
+    out.shard = CHAR.count('shard'); out.herb = CHAR.count('herb');
+    out.fight = t.fight(); out.kills = CHAR.s.kills;
+    out.chest = t.chest('cargo'); out.locked = !WORLD.chests.find((x) => x.def.id === 'cargo').unlocked;
+    return out;
+  });
+  if (crash) {
+    check(crash.dlg && crash.core === 1 && crash.main === 1, 'crash site: walk to the professor, talk, receive the Equilibrium Core ' + JSON.stringify(crash));
+    check(/^1\. /.test(crash.svOpt) && crash.svOpt !== '', 'dialogue options re-render when switching language mid-conversation: ' + crash.svOpt);
+    check(crash.shard === 1 && crash.herb >= 3, 'walking onto glowing pickups collects them');
+    check(crash.fight.left === 0 && crash.kills >= 2 && crash.locked, 'scavengers attack near the wreck and are beaten in real time; Stealth 0 cannot pick the cargo lock ' + JSON.stringify(crash.fight));
+  }
+  await shot(page, 'crash');
+
+  // hantverk: salva av örter (mekanikern kan ritningen)
+  const craft = await ev(page, () => { const { CRAFT, CHAR, UI } = window.__game; UI.openPanel('craft'); const btns = document.querySelectorAll('#panel-body [data-r]').length; const before = CHAR.count('salve'); const ok = CRAFT.craft('salve'); const fl = CRAFT.can('flintlock'); CRAFT.craft('flintlock'); UI.closePanel(); return { btns, ok, salve: CHAR.count('salve') - before, flint: CHAR.count('flintlock'), fl }; });
+  if (craft) check(craft.btns >= 2 && craft.ok && craft.salve === 1 && craft.fl && craft.flint === 1, 'crafting: salve from herbs and a flintlock from parts ' + JSON.stringify(craft));
+
+  // världskartan via utgången
+  const mapOpen = await ev(page, () => { const t = window.__t, { WORLD, UI } = window.__game; t.from = WORLD.id; for (const it of WORLD.interact.values()) if (it.type === 'exit') { window.__game.GAME.walkTo(it.c, it.r); break; } t.run(() => UI.panel === 'map', 3000); return { panel: UI.panel, btns: [...document.querySelectorAll('[data-go]')].map((b) => b.dataset.go) }; });
+  if (mapOpen) check(mapOpen.panel === 'map' && mapOpen.btns.includes('blackford') && !mapOpen.btns.includes('ruins'), 'walking onto the road opens the world map; Blackford is known, the ruins are not yet ' + JSON.stringify(mapOpen));
+  await shot(page, 'map');
+
+  // ---------- Blackford ----------
+  const city = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, COMBAT, DIALOGUE, ACTORS } = window.__game, t = window.__t, out = {};
+    t.zone('blackford'); out.main2 = QUESTS.stage('main');
+    t.talkTo('holloway'); out.gateOpts = t.opts(); t.pick('o.holloway.mech'); DIALOGUE.close();
+    out.gate = !!GAME.flags.gateOpen; t.walk(17, 22); out.main3 = QUESTS.stage('main'); out.how = GAME.quests.main.how;
+    // Seraphine går med för skärvan
+    t.say('seraphine', 'o.seraphine.give'); out.sera = GAME.inParty('seraphine');
+    // ångpannan: Molly ger uppdraget, Reparation 3 lagar den
+    t.say('molly', 'o.molly.boiler'); t.useObject('boiler'); t.pick('o.boiler.fix'); DIALOGUE.close(); out.boiler = !!GAME.flags.boilerDone;
+    t.say('molly', 'o.molly.done'); out.boilerDone = QUESTS.done('boiler');
+    // Thorne: berätta om kärnan, fråga vem, svär trohet till gillet
+    t.say('thorne', 'o.thorne.core', 'o.thorne.who'); out.main4 = QUESTS.stage('main');
+    t.say('thorne', 'o.thorne.pledge'); out.ally = GAME.flags.ally;
+    // skulden: Garrick ger uppdraget, Nells gäng tas i realtid
+    t.say('garrick', 'o.garrick.debt', 'o.garrick.accept');
+    t.talkTo('nell'); out.nellOpts = t.opts(); t.pick('o.any.attack'); DIALOGUE.close(); window.__game.step(5);
+    out.rtFightStart = COMBAT.active; out.mode = GAME.mode;
+    out.fight = t.fight(); out.debt1 = QUESTS.stage('debt'); out.debtHow = GAME.quests.debt?.how;
+    t.say('garrick', 'o.garrick.debtdone'); out.debtDone = QUESTS.done('debt'); out.schemAxe = CHAR.count('sch_steamaxe');
+    out.kills = CHAR.s.kills; out.level = CHAR.s.level;
+    return out;
+  });
+  if (city) {
+    check(city.main2 === 2 && city.gateOpts.includes('o.holloway.mech') && city.gate && city.main3 === 3, 'Blackford: the mechanic background talks the gate open, entering the city advances the main quest ' + JSON.stringify({ m2: city.main2, g: city.gate, m3: city.main3, how: city.how }));
+    check(city.sera, 'Seraphine joins for the aether shard');
+    check(city.boiler && city.boilerDone, 'boiler quest: Repair 3 fixes the boiler and Molly pays');
+    check(city.main4 === 4 && city.ally === 'guild', 'Thorne learns of the Core and the player pledges to the Gearwright Guild');
+    check(city.nellOpts.includes('o.nell.str') && city.rtFightStart && city.mode === 'rt' && city.fight.left === 0 && !city.fight.active && city.debt1 === 1 && city.debtHow === 'violent' && city.debtDone && city.schemAxe === 1,
+      'real-time combat: Nell\'s gang is beaten, the debt quest resolves violently and Garrick pays ' + JSON.stringify(city.fight));
+  }
+  await shot(page, 'blackford');
+
+  // sparning och laddning
+  const sl = await ev(page, () => {
+    const { GAME, CHAR, WORLD, ACTORS } = window.__game, t = window.__t;
+    const saved = GAME.save(); const gold = CHAR.s.gold, tile = ACTORS.tile(GAME.player).join(), party = GAME.partyIds.join();
+    CHAR.s.gold = 1; GAME.flags.gateOpen = 0; t.walk(20, 20);
+    const loaded = GAME.load(); window.__game.step(5);
+    return { saved, loaded, gold: CHAR.s.gold === gold, gate: GAME.flags.gateOpen, zone: WORLD.id, tile: ACTORS.tile(GAME.player).join() === tile, party: GAME.partyIds.join() === party && GAME.comps.length === 1 };
+  });
+  if (sl) check(sl.saved && sl.loaded && sl.gold && sl.gate === 1 && sl.zone === 'blackford' && sl.tile && sl.party, 'save and load restore gold, flags, zone, position and companions ' + JSON.stringify(sl));
+
+  // ---------- stationen: turbaserad strid ----------
+  const station = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, COMBAT, DIALOGUE, ACTORS, UI } = window.__game, t = window.__t, out = {};
+    out.walked = t.exit('station'); t.run(() => WORLD.id === 'station' && GAME.player, 200); window.__game.step(3); out.zone = WORLD.id;
+    t.say('ophelia', 'o.ophelia.rats'); out.key = CHAR.count('depotkey');
+    GAME.toggleMode(); out.mode = GAME.mode;
+    // depågrinden öppnas med nyckeln; urverksråttorna där inne upptäcker gruppen
+    out.fencedCalm = !COMBAT.active;
+    t.useObject('depotgate'); t.pick('o.depotgate.key'); out.depot = !!GAME.flags.depotOpen;
+    GAME.walkTo(20, 17); t.run(() => COMBAT.active, 600); window.__game.step(3);
+    out.tbActive = COMBAT.active; out.orderLen = COMBAT.order.length; out.banner = !document.getElementById('turn-banner').classList.contains('hidden');
+    out.orbs = document.querySelectorAll('#ap-orbs i').length;
+    out.fight = t.fight(); out.vermin = QUESTS.stage('vermin');
+    GAME.toggleMode();
+    t.say('ophelia', 'o.ophelia.ratsdone', 'o.ophelia.log'); out.main5 = QUESTS.stage('main'); out.ruins = !!GAME.flags.ruinsKnown;
+    // Hilda: lagret öppnas med nyckeln, verktygslådan hämtas
+    t.say('hilda', 'o.hilda.join');
+    t.chest('toolbox'); out.lootPanel = UI.panel; if (UI.panel === 'loot') GAME.lootAll(UI.lootRef); out.gotToolbox = CHAR.count('toolbox');
+    t.say('hilda', 'o.hilda.give'); out.toolbox = CHAR.count('toolbox'); out.hilda = GAME.inParty('hilda'); out.party = GAME.comps.length;
+    // läs ritningarna: tekniken drar mot Tech
+    for (const id of ['sch_spider', 'sch_steamaxe', 'sch_repeater']) if (CHAR.count(id)) { UI.invSel = id; UI.invAction('read', id); }
+    out.apt = CHAR.apt(); out.sera = GAME.inParty('seraphine');
+    return out;
+  });
+  if (station) {
+    check(station.zone === 'station' && station.key === 1, 'the east road leads to the station; Ophelia hands over the depot key');
+    check(station.mode === 'tb' && station.fencedCalm && station.tbActive && station.orderLen >= 3 && station.banner && station.orbs > 0 && station.fight.left === 0 && station.fight.tbTurns > 0 && station.vermin === 1,
+      'turn-based combat: initiative order, AP orbs, the clockwork rats are destroyed ' + JSON.stringify(station.fight));
+    check(station.main5 === 5 && station.ruins, 'the freight log reveals the sunken ruins');
+    check(station.depot && station.gotToolbox === 1 && station.toolbox === 0 && station.hilda && station.party === 2, 'Hilda joins once her toolbox is fetched from the depot ' + JSON.stringify({ d: station.depot, h: station.hilda, lp: station.lootPanel, got: station.gotToolbox, tb: station.toolbox, p: station.party }));
+    check(station.apt <= -50 && station.sera, 'reading schematics pulls the aptitude towards Tech; Seraphine warns but stays ' + station.apt);
+  }
+  await shot(page, 'station');
+
+  // ---------- bakhåll på vägen ----------
+  const road = await ev(page, () => {
+    const { GAME, WORLD, COMBAT, UI } = window.__game, t = window.__t, out = {};
+    t.zone('ruins', { ambush: true }); out.zone = WORLD.id; window.__game.step(30); out.active = COMBAT.active; out.foes = t.hostiles().length;
+    out.fight = t.fight(); out.dest = GAME.travelDest;
+    t.from = 'road'; out.walked = t.exit('continue'); t.run(() => WORLD.id === 'ruins', 200); window.__game.step(3); out.after = WORLD.id;
+    return out;
+  });
+  if (road) check(road.zone === 'road' && road.active && road.foes > 0 && road.fight.left === 0 && road.after === 'ruins', 'a forced ambush on the road: fight, then walk off the edge to continue to the ruins ' + JSON.stringify(road));
+
+  // ---------- ruinerna: Silas och slutet ----------
+  const ruins = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, COMBAT, DIALOGUE, ACTORS } = window.__game, t = window.__t, out = {};
+    out.main6 = QUESTS.stage('main'); out.dark = WORLD.def.dark;
+    const errs = [];
+    for (let k = 0; k < 8 && !DIALOGUE.open; k++) { try { t.talkTo('silas'); } catch (e) { errs.push(e.message); } if (!DIALOGUE.open) errs.push(JSON.stringify(t.fight())); }
+    if (!DIALOGUE.open) throw new Error('Silas never reached: ' + errs.slice(-3).join(' | '));
+    out.silasOpts = t.opts(); t.pick('o.silas.tech'); out.bound = !!GAME.flags.colossusBound; out.node = DIALOGUE.st.node; t.pick('o.any.attack'); out.closed = !DIALOGUE.open; window.__game.step(10);
+    out.fight = t.fight(); out.main7 = QUESTS.stage('main'); out.how = GAME.quests.main.how;
+    t.useObject('altar'); out.altarOpts = t.opts(); t.pick('o.altar.guild'); window.__game.step(80);
+    out.state = GAME.state; out.end = !document.getElementById('screen-end').classList.contains('hidden'); out.endText = document.getElementById('end-box').textContent.slice(0, 80);
+    out.done = window.__game.QUESTS.order.filter((q) => window.__game.QUESTS.done(q)); out.heals = t.heals; out.level = CHAR.s.level;
+    return out;
+  });
+  if (ruins) {
+    check(ruins.main6 === 6 && ruins.dark === 1, 'entering the sunken ruins advances the main quest');
+    check(ruins.silasOpts.includes('o.silas.tech') && ruins.bound && ruins.fight.left === 0 && ruins.main7 === 7 && ruins.how === 'technical', 'a Tech-leaning character jams the Colossus and defeats Silas ' + JSON.stringify(ruins.fight));
+    check(ruins.state === 'end' && ruins.end && ruins.done.includes('main') && ruins.done.length >= 5, 'the altar ending shows the end screen with resolved quests ' + JSON.stringify({ done: ruins.done, lvl: ruins.level, heals: ruins.heals, txt: ruins.endText }));
+  }
+  await shot(page, 'end');
+
+  // ---------- skärmdumpar och mobil ----------
+  await page.close();
+  if (SHOTS) {
+    const p2 = await open({ width: 1280, height: 720 });
+    await p2.evaluate(() => { localStorage.setItem('aether-iron.lang', 'en'); });
+    await shot(p2, 'title'); await p2.close();
+  }
+  const mob = await open({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await mob.evaluate(() => localStorage.setItem('aether-iron.lang', 'en'));
+  await shot(mob, 'mobile-title');
+  await mob.click('#btn-new'); await shot(mob, 'mobile-create'); await mob.click('#btn-begin');
+  const m = await mob.evaluate(() => {
+    const { GAME } = window.__game, t = window.__t; window.__game.step(30);
+    const r = (id) => document.getElementById(id).getBoundingClientRect(), hud = r('hud'), out = { hudFits: hud.left >= 0 && hud.right <= innerWidth + 1 && hud.bottom <= innerHeight + 1 };
+    const small = [...document.querySelectorAll('#hud button:not(.hidden), #corner button')].filter((b) => b.offsetParent && (b.offsetWidth < 40 || b.offsetHeight < 40)).map((b) => b.id || b.className);
+    out.small = small; t.talkTo('wren'); const d = r('dialogue'); out.dlgFits = d.left >= 0 && d.right <= innerWidth + 1 && d.bottom <= innerHeight + 1;
+    return out;
+  });
+  await shot(mob, 'mobile-dialogue');
+  const tap = await mob.evaluate(() => { window.__game.DIALOGUE.close(); const { GAME, ACTORS } = window.__game; return ACTORS.tile(GAME.player); });
+  await mob.touchscreen.tap(195, 300); await mob.evaluate(() => window.__game.step(60));
+  const moved = await mob.evaluate(() => window.__game.ACTORS.tile(window.__game.GAME.player));
+  check(m.hudFits && m.dlgFits && m.small.length === 0, 'mobile 390×844: HUD and dialogue fit, buttons are at least 40 px ' + JSON.stringify(m));
+  check(tap.join() !== moved.join(), 'tapping the ground walks there on touch ' + tap + ' → ' + moved);
+  await shot(mob, 'mobile-play');
+
+  check(errors.length === 0, 'no console errors ' + errors.slice(0, 5).join(' | '));
+  await browser.close();
+  console.log(failed ? 'FAILED' : 'ALL OK');
+  process.exit(failed ? 1 : 0);
+})();
