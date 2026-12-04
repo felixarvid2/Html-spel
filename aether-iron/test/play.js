@@ -27,7 +27,9 @@ const path = require('path');
     await page.evaluate(() => {
       const G = window.__game, { GAME, WORLD, ACTORS, COMBAT, DIALOGUE, UI, CHAR } = G;
       const t = window.__t = { heals: 0 };
-      t.run = (cond, max = 3000) => { for (let i = 0; i < max; i++) { if (cond()) return true; G.step(1); } return cond(); };
+      // testets nödläkning gäller också när figuren går fram till någon mitt i en strid
+      t.guard = () => { const P = GAME.player; if (P && !P.dead && P.hp < P.maxHp * 0.4) { COMBAT.setHp(P, P.maxHp); t.heals++; } };
+      t.run = (cond, max = 3000) => { for (let i = 0; i < max; i++) { if (cond()) return true; t.guard(); G.step(1); } return cond(); };
       t.actor = (npc) => ACTORS.list.find((a) => a.npc === npc && !a.dead);
       t.talkTo = (npc) => { const a = t.actor(npc); if (!a) throw new Error('no npc ' + npc); GAME.click({ actor: a }); if (!t.run(() => DIALOGUE.open, 1500)) throw new Error('never reached ' + npc + ' at ' + ACTORS.tile(a) + ' from ' + ACTORS.tile(GAME.player) + ' ' + JSON.stringify({ combat: COMBAT.active, path: GAME.player.path, pend: GAME.player.pending && [GAME.player.pending.c, GAME.player.pending.r], state: GAME.state, mode: GAME.mode, hostile: t.hostiles().map((h) => h.ftype + '@' + ACTORS.tile(h)), party: GAME.party().map((p) => ACTORS.tile(p).join()) })); return DIALOGUE.st.id; };
       t.opts = () => DIALOGUE.st.opts.map((o) => o.t);
