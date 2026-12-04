@@ -16,7 +16,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | [Cinder & Brass](cinder-brass/) (Glöd & Mässing) | Turordningsbaserad taktik i 3D. Fienderna visar sin nästa attack på golvet; knuffa dem ner i avgrunden, in i pelare, fällor och varandra. Fem rum. | three.js r160, Web Audio |
 | [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
 | [Ashen Crown](ashen-crown/) (Askkronan) | Isometriskt action-rollspel. Tre klasser med egna förmågor, två vapen med sällsynthet och slumpade egenskaper, ett läger med uppdragsgivare, smed och alkemist, tre zoner med fyra fiendetyper och tre bossar. Sparas i webbläsaren. | three.js r160 med bloom och skuggor, canvastexturer, Web Audio med generativ musik |
-| [Aether & Iron](aether-iron/) (Eter & Järn) | Isometriskt rollspel där ångteknik och magi krockar. Skapa en figur, prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar, värva två följeslagare och välj ett av fyra slut. Fyra områden, sju uppdrag, världskarta med bakhåll. | three.js r160 med bloom, canvastexturer och porträtt, Web Audio |
+| [Aether & Iron](aether-iron/) (Eter & Järn) | Isometriskt rollspel där ångteknik och magi krockar. Skapa en figur, prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar och bomber, värva följeslagare och välj ett av fem slut. Två akter, åtta områden (kloaker, gjuteri, skog, luftdocka ovanför molnen), elva uppdrag, 26 fiendetyper (15 nya) med gift, brand och rankor, minikarta och världskarta med bakhåll. | three.js r160 med bloom, färggradering, ljuskäglor, väder och partiklar, canvastexturer och porträtt, Web Audio |
 
 ### Lyktbäraren
 
@@ -76,6 +76,8 @@ Klasser, vapen, fiender, bossar, styrning och kartor beskrivs i [spelets README]
 |---|---|
 | ![Dialog med Professor Wren vid det nedskjutna luftskeppet](aether-iron/docs/dialogue.jpg) | ![Turbaserad strid mot urverksråttor i depån](aether-iron/docs/combat.jpg) |
 | Dialog med färdighetsprov | Turbaserad strid med handlingspoäng |
+| ![Understaden: kloaker med ljusschakt och lyktor](aether-iron/docs/undercity.jpg) | ![Luftdockan ovanför molnen med luftskeppet Sovereign](aether-iron/docs/skydock.jpg) |
+| Akt II: understaden under Blackford | Akt II: luftdockan och *Sovereign* |
 
 Figurskapande, Magi/Teknik-mätaren, strid, uppdrag, kartornas uppbyggnad och tester finns i
 [spelets README](aether-iron/README.md).

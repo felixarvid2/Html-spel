@@ -4,10 +4,10 @@
 
 Ett isometriskt rollspel i 3D där ångteknik och magi krockar. Luftskeppet *Meridian* skjuts ner över heden
 väster om Blackford. En döende professor ger dig Jämviktskärnan (the Equilibrium Core), en mässingssfär som
-både Mekanikergillet och Eterkonklaven vill ha. Ta reda på vem som sköt ner skeppet, välj sida och bestäm
-vad som ska hända med kärnan.
+både Mekanikergillet och Eterkonklaven vill ha. Ta reda på vem som sköt ner skeppet, följ smuggelkristallen genom
+understaden och gjuteriet upp till Arkitektens luftskepp *Sovereign* och bestäm vad som ska hända med kärnan.
 
-Hela spelet ligger i en enda HTML-fil, `index.html` (ca 310 kB). Three.js r160 laddas från jsDelivr via en
+Hela spelet ligger i en enda HTML-fil, `index.html` (ca 470 kB). Three.js r160 laddas från jsDelivr via en
 importmap, så första laddningen kräver internet. Allt annat skapas i koden: figurer, byggnader och vrak byggs
 av three.js-primitiver, texturer, porträtt, ikoner och världskartan ritas på canvas, och ljudeffekter,
 stadsljud och en generativ vals i 3/4-takt syntetiseras med Web Audio. Spelet bygger på designdokumentet
@@ -31,7 +31,7 @@ på startskärmen, tangenten `L` eller `?lang=sv` i adressen. Valet sparas i web
 | Mushjul, `+` `-`, nyp | Zooma |
 | Space | Växla realtid / turbaserat |
 | Enter, E | Avsluta din tur |
-| 1–6 | Snabbplatser: vapen, besvärjelser, salva, elixir, urverksspindel |
+| 1–6 | Snabbplatser: vapen, besvärjelser, salva, elixir, motgift, bomb, urverksspindel |
 | P / I / C / J / M | Figur, packning, tillverkning, uppdragslogg, världskarta |
 | R | Vila (8 timmar, inte nära fiender) |
 | X | Smyg |
@@ -76,6 +76,17 @@ ordning efter DEX, och varje tur har handlingspoäng (5 + DEX/2): ett steg kosta
 eller en besvärjelse det som står på vapnet. Orangea kulor visar vad handlingen under muspekaren kostar.
 
 Verktygstipset över en fiende visar träffchans, och om mörkret, utfräsning eller hackande sänker den.
+
+**Tillstånd** visas som etiketter vid livmätaren och som färg och partiklar på figuren:
+
+| Tillstånd | Gör | Källor |
+|---|---|---|
+| Gift | 2–3 skada per sekund (per tur i turläge) | Törnsvärdet, gyttjelärkor, slem, törnvargar, Törndrottningen |
+| Brand | 3–5 skada per sekund, kortare | Eldkastaren, besvärjelsen Ember, bomber, ånggolemer, Grist, Arkitekten |
+| Rotad | Kan inte gå, lättare att träffa (+10 %) | Besvärjelsen Vines, Törndrottningens rankor |
+| Långsam | Färre steg | Lyktmalens damm |
+
+Motgift botar gift och brand. Bomber kastas mot närmaste fiende inom 6 rutor och skadar alla runt nedslaget.
 Skjutvapen träffar sämre i mörker, så gatlyktor och eld spelar roll. Fiender som inte kan nå gruppen tappar
 intresset efter en stund.
 
@@ -84,36 +95,83 @@ intresset efter en stund.
 | Område | Innehåll |
 |---|---|
 | Wreck of the Meridian | Startplats på heden. Professor Wren, skrothandlare, örter och en eterskärva. |
-| Blackford | Industristad med stadsport, kloak, smedja, apotek, gillets fabrik, konklavens torn och värdshus. |
+| Blackford | Industristad med stadsport, kloak, smedja, apotek, gillets fabrik, konklavens torn och värdshus. Luckan vid kanalen leder ner i understaden. |
 | Blackford Station | Bangård och depå med urverksråttor, stationsförestånderskan Ophelia och mekanikern Hilda. |
-| The Sunken Aether Ruins | Mörka, översvämmade ruiner med irrbloss, kultister, en automat och Eterkolossen. |
+| The Sunken Aether Ruins | Mörka, översvämmade ruiner med irbloss, kultister, en automat och Eterkolossen. |
+| The Undercity | Kloaker under Blackford med droppande vatten och ljusschakt från gatubrunnarna. Råttkungen Mott, lykttändaren Wick, slem, träskkrypare och en smugglarkammare. |
+| Ashworks Foundry | Gjuteri i askregn med en flod av smält järn, ånggolemer, vakttorn, skrotgård och en fålla för arbetare under Verkmästare Grist. |
+| The Whisperwood | Gammal skog med sporer, svamp och ett sjukt hjärtträd. Törnvargar, lyktmalar, häxan Bramble och Törndrottningen. |
+| The Skydock | Brygga ovanför molnen. Luftdrönare, luftmarinsoldater och Arkitektens luftskepp *Sovereign* med hjärtmaskinen. |
 | The Moor Road | Bakhåll när du reser över världskartan. Gå av kartans kant för att fortsätta. |
 
-Uppdrag (Quest Log, `J`), de flesta med flera lösningar:
+| | |
+|---|---|
+| ![Understaden: kloaker med ljusschakt, lyktor och Råttkungens hov](docs/undercity.jpg) | ![Askverkets gjuteri i skymningen med ånggolemer och glödande ugnar](docs/ashworks.jpg) |
+| The Undercity | Ashworks Foundry |
+| ![Viskskogen: hjärtträdet, Törndrottningen och lysande svampar](docs/whisperwood.jpg) | ![Luftdockan ovanför molnen med luftskeppet Sovereign](docs/skydock.jpg) |
+| The Whisperwood | The Skydock |
 
-1. **The Fall of the Meridian** (huvuduppdraget): ta dig in i Blackford (betala, övertala, rätt bakgrund,
-   kloaken med dyrk eller styrka, eller strid), fråga gillet eller konklaven, hitta fraktloggen på stationen
-   (uppdraget med råttorna, övertalning, muta eller dyrka upp liggaren), stoppa sabotören Silas Crane i
-   ruinerna (övertala, binda kolossen med magi, störa ut den med teknik, eller strid) och välj ett av fyra
-   slut vid altaret.
+Varje område har eget ljus och väder: regn och åska över Blackford, askflagor i gjuteriet, sporer i skogen,
+droppar i kloaken och vind på luftdockan. Gatlyktor kastar ljuspölar och ljuskäglor på natten.
+
+Uppdrag (Quest Log, `J`), de flesta med flera lösningar. Spårningen till höger under minikartan visar nästa steg.
+
+1. **The Fall of the Meridian** (huvuduppdraget, två akter).
+   - *Akt I*: ta dig in i Blackford (betala, övertala, rätt bakgrund, kloaken med dyrk eller styrka, eller strid),
+     fråga gillet eller konklaven, hitta fraktloggen på stationen (råttorna, övertalning, muta eller dyrka upp
+     liggaren) och stoppa sabotören Silas Crane i ruinerna (övertala, binda kolossen med magi, störa ut den med
+     teknik, eller strid). Silas dagbok pekar på en beskyddare, Arkitekten.
+   - *Akt II*: klättra ner i understaden och få Mott att berätta vart kristallen går (betala, övertala, STR 7,
+     göra honom en tjänst eller strid). I gjuteriet ger Grist dig passet till luftdockan (övertala, visa dagboken,
+     muta, laga hans maskin, befria arbetarna eller strid). Ta dig ombord på *Sovereign* (passet, övertala, smyg
+     eller strid) och möt Cornelius Vane: övertala honom att ge upp, bryt hans eterskydd med magi, stäng av
+     drönarna med teknik eller slåss.
+   - *Slut* vid hjärtmaskinen: ge kärnan till gillet eller konklaven, ge skeppet till arbetarna (om du befriat
+     dem), krossa kärnan eller behåll den själv.
 2. **A Cold Kettle**: laga värdshusets ångpanna med Reparation, reservdelar eller smedens hjälp.
 3. **The Smith's Debt**: driv in smedens skuld från Nell med övertalning, styrka, pengar eller våld.
 4. **Vermin in the Depot**: stäng av urverksråttorna vid kontrollskåpet eller förstör dem.
 5. **Herbal Remedy**: tre örter ger en formel för elixir.
 6. **Hilda's Toolbox**: hämta verktygslådan i depån; Hilda går med och lär dig bygga en urverksspindel.
 7. **The Singing Shard**: ge Seraphine eterskärvan eller övertala henne att gå med.
+8. **Mother of Ooze**: döda slemmets moder i understadens cistern åt Mott. Hon delar sig när hon dör.
+9. **Wick's Lantern**: hitta lykttändarens förlorade lykta; han lär dig göra bomber.
+10. **The Ashworks Strike**: öppna skifteslåset (dyrk, Reparation, styrka eller nyckeln i kontorets kassaskåp)
+    och befria arbetarna. Tamsin Hale ger dig eldkastarens ritning och kan gå med.
+11. **The Blight**: hela hjärtträdet med magi och tre kristaller eller med Reparation 4 och två kugghjul, eller
+    döda Törndrottningen. När skogen är fri förlorar Vane sitt eterskydd.
 
-Högst två följeslagare (Hilda och Seraphine) plus en urverksspindel.
+Högst två följeslagare (Hilda, Seraphine eller Tamsin) plus en urverksspindel.
+
+### Fiender
+
+| Fiende | Var | Särskilt |
+|---|---|---|
+| Skrothandlare, vakter, kultister | Heden, Blackford, ruinerna | Vanliga människor med vapen och besvärjelser |
+| Urverksråtta, automat, Eterkolossen | Stationen, ruinerna | Mekaniska; kolossen kan bindas eller störas ut |
+| Irbloss | Ruinerna | Svävande eterljus |
+| Gyttjelärka, Råttkungen Mott | Understaden | Ficktjuvar med giftiga knivar; Mott kan bli vän eller fiende |
+| Etersörja, sörjunge, Sörjans moder | Understaden | Giftiga, delar sig när de dör, tål gift; modern föder nya sörjor |
+| Träskkrypare | Understaden, skogen, skrotgården | Snabba och bepansrade |
+| Ånggolem, vakttorn | Gjuteriet | Golemen slår brännande hårt och tål eld; tornet står still men skjuter långt |
+| Luftdrönare | Skrotgården, luftdockan | Svävande, kallas in av Vane |
+| Lyktmal | Skogen | Damm som gör dig långsam |
+| Törnvarg | Skogen | Jagar i flock, giftbett |
+| Törndrottningen | Skogen | Boss: rotar fast gruppen och kallar på vargar |
+| Verkmästare Grist | Gjuteriet | Boss: släpper ut skållhet ånga runt sig när han är skadad |
+| Luftmarinsoldat | Luftdockan | Gevär och rock |
+| Arkitekten | *Sovereign* | Slutboss: eterskydd, eterbågar, eldbesvärjelser och drönare |
 
 ## Tillverkning
 
 `C` visar recepten från de ritningar och formler du har lärt dig (läs dem i packningen). Komponenter är kugghjul,
-krut, rör, kristaller och örter. Recept: salva, patroner, flintlåspistol, ångyxa, urverksspindel, repetergevär
-och elixir. Vissa kräver en lägsta Reparation.
+krut, rör, kristaller och örter. Recept: salva, patroner, flintlåspistol, ångyxa, urverksspindel, repetergevär,
+elixir, motgift, bomb, eldkastare och bränsle. Vissa kräver en lägsta Reparation.
 
 ## Kartor
 
-Områdena är rader av tecken i `CONFIG.zones`. Kistor, föremål, objekt, utgångar och fiender ligger i egna
+Områdena är rader av tecken i `CONFIG.zones`. Akt II:s kartor (understaden, gjuteriet, skogen och luftdockan)
+skrevs med ett litet Python-skript som ritar rum, gångar och floder i ett rutnät och sedan klistrades in. Kistor, föremål, objekt, utgångar och fiender ligger i egna
 listor med koordinater (`c` kolumn, `r` rad).
 
 | Tecken | Betyder |
@@ -127,6 +185,10 @@ listor med koordinater (`c` kolumn, `r` rad).
 | `r` | Stenar (går att gå på) |
 | `B` | Husets yta (husen själva står i `buildings`) |
 | `G` `D` `K` | Stadsport, kloakgaller, depågrind (styrs av objekt) |
+| `k` `m` | Galler över smält metall, luftdockans plåtgolv |
+| `^` `o` | Smält järn, giftigt slam (går inte att gå på) |
+| `b` `h` | Buske, jättesvamp |
+| `Y` `A` `N` | Skorsten, maskin, mast |
 | `E` | Utgång |
 
 ## Kod
@@ -144,11 +206,14 @@ node aether-iron/test/play.js
 SHOTS=/tmp/shots node aether-iron/test/play.js   # sparar skärmdumpar i 1280×720 och 390×844
 ```
 
-Testet kontrollerar språkbytet, att alla texter finns på båda språken och att allt på kartorna går att nå.
-Sedan skapar det en mekaniker och spelar huvuduppdraget: pratar med Wren, slåss mot skrothandlare i realtid,
-tillverkar, talar sig förbi vakten, löser ångpannan och skulden, sparar och laddar, slåss mot råttorna
-turbaserat, rekryterar Hilda och Seraphine, överlever ett bakhåll, stör ut kolossen och når slutet. Det
-kontrollerar också mobillayouten och att konsolen är fri från fel.
+Testet kontrollerar språkbytet, att alla texter finns på båda språken och att allt på kartorna går att nå
+(och att arbetarfållan och *Sovereign* är stängda tills du öppnar dem). Sedan skapar det en mekaniker och spelar
+hela huvuduppdraget: pratar med Wren, slåss mot skrothandlare i realtid, tillverkar, talar sig förbi vakten,
+löser ångpannan och skulden, sparar och laddar, slåss mot råttorna turbaserat, rekryterar Hilda och Seraphine,
+överlever ett bakhåll och stör ut kolossen. I akt II klättrar det ner i understaden, testar gift och motgift,
+dödar Sörjans moder (som delar sig), får Motts hjälp, befriar arbetarna i gjuteriet, helar hjärtträdet,
+öppnar landgången, besegrar Arkitekten och väljer arbetarnas slut. Det kontrollerar också mobillayouten och
+att konsolen är fri från fel.
 
 ![Dialog med Professor Wren vid vraket](docs/dialogue.jpg)
 
