@@ -14,6 +14,7 @@ comments and the repository's READMEs may stay Swedish.
 | Cinder & Brass (turn-based tactics, push enemies into the abyss, three.js) | `cinder-brass/` |
 | Bastion Protocol (3D tower defense, three.js) | `bastion-protocol/` |
 | Ashen Crown (isometric action RPG, classes, loot, three bosses, three.js) | `ashen-crown/` |
+| Aether & Iron (isometric steampunk/magick CRPG, three.js) | `aether-iron/` |
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
 

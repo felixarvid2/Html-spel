@@ -16,6 +16,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | [Cinder & Brass](cinder-brass/) (Glöd & Mässing) | Turordningsbaserad taktik i 3D. Fienderna visar sin nästa attack på golvet; knuffa dem ner i avgrunden, in i pelare, fällor och varandra. Fem rum. | three.js r160, Web Audio |
 | [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
 | [Ashen Crown](ashen-crown/) (Askkronan) | Isometriskt action-rollspel. Tre klasser med egna förmågor, två vapen med sällsynthet och slumpade egenskaper, ett läger med uppdragsgivare, smed och alkemist, tre zoner med fyra fiendetyper och tre bossar. Sparas i webbläsaren. | three.js r160 med bloom och skuggor, canvastexturer, Web Audio med generativ musik |
+| [Aether & Iron](aether-iron/) (Eter & Järn) | Isometriskt rollspel där ångteknik och magi krockar. Skapa en figur, prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar, värva två följeslagare och välj ett av fyra slut. Fyra områden, sju uppdrag, världskarta med bakhåll. | three.js r160 med bloom, canvastexturer och porträtt, Web Audio |
 
 ### Lyktbäraren
 
@@ -67,6 +68,18 @@ Torn, fiender, vågor, styrning och kartans uppbyggnad beskrivs i [spelets READM
 
 Klasser, vapen, fiender, bossar, styrning och kartor beskrivs i [spelets README](ashen-crown/README.md).
 
+### Aether & Iron
+
+![Aether & Iron: spelaren och Seraphine på torget i Blackford i skymningen](aether-iron/docs/screenshot.jpg)
+
+| | |
+|---|---|
+| ![Dialog med Professor Wren vid det nedskjutna luftskeppet](aether-iron/docs/dialogue.jpg) | ![Turbaserad strid mot urverksråttor i depån](aether-iron/docs/combat.jpg) |
+| Dialog med färdighetsprov | Turbaserad strid med handlingspoäng |
+
+Figurskapande, Magi/Teknik-mätaren, strid, uppdrag, kartornas uppbyggnad och tester finns i
+[spelets README](aether-iron/README.md).
+
 ## Hur ett spel är byggt
 
 - En mapp per spel med `index.html`, en `README.md`, skärmdumpar i `docs/` och ett test i `test/play.js`.
@@ -91,6 +104,7 @@ node fracture/test/play.js
 node cinder-brass/test/play.js
 node bastion-protocol/test/play.js
 node ashen-crown/test/play.js
+node aether-iron/test/play.js
 ```
 
 Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
