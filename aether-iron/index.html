@@ -164,7 +164,15 @@
   .end-box p { line-height: 1.5; }
 
   /* ---------- small screens ---------- */
+  #mini { position: fixed; right: max(8px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 52px); width: 184px; padding: 7px; z-index: 9; display: grid; gap: 6px; }
+  #minimap { width: 168px; height: 168px; display: block; border: 1px solid #000; border-radius: 3px; background: #07060a; cursor: crosshair; image-rendering: auto; }
+  #tracker { font-size: 11.5px; line-height: 1.35; color: var(--text); max-height: 160px; overflow: hidden; }
+  #tracker b { color: var(--brass-hi); font-weight: normal; display: block; font-size: 12px; }
+  #tracker .tq { margin-top: 4px; opacity: .85; }
+  .st-tags { display: inline-flex; gap: 3px; margin-left: 4px; } .st-tag { font-size: 10px; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,.5); }
+  .st-poison { color: #9aff6a; } .st-burn { color: #ffae5a; } .st-root { color: #c8e88a; } .st-slow { color: #c8a0ff; } .st-shield { color: #9fd0ff; }
   @media (max-width: 760px) {
+    #mini { width: 104px; padding: 4px; top: calc(max(6px, env(safe-area-inset-top)) + 48px); } #minimap { width: 96px; height: 96px; } #tracker { display: none; }
     #hud { grid-template-columns: 1fr 150px; grid-template-areas: 'l t' 'l o' 'm m' 'c c'; gap: 6px; padding: 6px 8px; }
     .hud-left { grid-area: l; grid-template-columns: 46px 1fr; gap: 6px; } .hud-center { grid-area: c; } .hud-right { display: contents; }
     .hud-right .apt { grid-area: t; } .hud-right .row:not(.menu-row) { grid-area: o; flex-wrap: wrap; } .hud-right .menu-row { grid-area: m; justify-content: space-between; }
@@ -207,6 +215,8 @@
   <button class="btn icon-btn" id="btn-mute" data-tt="muteKey">♪</button>
   <button class="btn icon-btn" id="btn-menu" data-tt="menuKey">☰</button>
 </div>
+
+<div id="mini" class="brass hidden"><canvas id="minimap" width="336" height="336"></canvas><div id="tracker"></div></div>
 
 <div id="hud" class="brass rivets hidden">
   <div class="hud-left">
@@ -285,6 +295,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 /* ============================== UTIL ================================ */
 const $ = (id) => document.getElementById(id);
@@ -639,6 +650,273 @@ const CONFIG = {
     ambush: [['scav', 'scav', 'gunman'], ['hound', 'hound'], ['wisp', 'wisp'], ['thug', 'gunman', 'thug'], ['hound', 'hound', 'hound'], ['cultist', 'wisp']],
   },
 };
+/* ===================== AKT II: CONFIG-TILLÄGG ======================= */
+// Nya föremål, besvärjelser, fiender, figurer, områden och vägar. Tilläggsikoner ritas i ASSETS (ICON_EXT).
+const ICON_EXT = {}, OBJ_ICON = { hatch: 'key', shiftlock: 'key', hearttree: 'seed', gangway: 'pass', heart: 'core' };
+Object.assign(CONFIG.items, {
+  sabre: { kind: 'weapon', wt: 'melee', dmg: [6, 11], ap: 3, range: 1.5, price: 110, icon: 'sabre' },
+  thornblade: { kind: 'weapon', wt: 'melee', dmg: [5, 10], ap: 3, range: 1.5, price: 170, magic: true, icon: 'thornblade', inflict: ['poison', 0.35] },
+  flamer: { kind: 'weapon', wt: 'gun', dmg: [7, 12], ap: 4, range: 3.5, ammo: 'fuel', price: 210, tech: true, icon: 'flamer', inflict: ['burn', 0.6], flame: true },
+  arcrifle: { kind: 'weapon', wt: 'gun', dmg: [12, 20], ap: 5, range: 11, ammo: 'bullets', price: 330, tech: true, icon: 'arcrifle' },
+  stormstaff: { kind: 'weapon', wt: 'aether', dmg: [8, 14], ap: 4, range: 8, fat: 3, price: 290, magic: true, icon: 'stormstaff', inflict: ['burn', 0.2] },
+  marinecoat: { kind: 'armor', armor: 2, def: 6, price: 150, icon: 'marinecoat' },
+  thornmail: { kind: 'armor', armor: 2, def: 12, price: 230, magic: true, icon: 'thornmail' },
+  foundryplate: { kind: 'armor', armor: 4, def: 2, price: 260, tech: true, icon: 'plate' },
+  antidote: { kind: 'use', heal: 6, cure: true, price: 18, icon: 'antidote' },
+  bomb: { kind: 'use', bomb: true, dmg: [10, 18], range: 6, price: 45, tech: true, icon: 'bomb' },
+  fuel: { kind: 'ammo', price: 3, icon: 'fuel' },
+  sch_flamer: { kind: 'schem', price: 160, icon: 'scroll' },
+  sch_bomb: { kind: 'schem', price: 80, icon: 'scroll' },
+  frm_antidote: { kind: 'formula', price: 50, icon: 'formula' },
+  tome_ember: { kind: 'tome', spell: 'ember', price: 140, icon: 'tome' },
+  tome_vines: { kind: 'tome', spell: 'vines', price: 130, icon: 'tome' },
+  journal: { kind: 'quest', price: 0, icon: 'journal' },
+  dockpass: { kind: 'quest', price: 0, icon: 'pass' },
+  lantern: { kind: 'quest', price: 0, icon: 'lantern' },
+  heartseed: { kind: 'quest', price: 0, icon: 'seed' },
+  shiftkey: { kind: 'quest', price: 0, icon: 'key' },
+  // naturliga vapen
+  shiv: { kind: 'natural', wt: 'melee', dmg: [3, 7], ap: 3, range: 1.5, inflict: ['poison', 0.15] },
+  slimeglob: { kind: 'natural', wt: 'melee', dmg: [3, 6], ap: 3, range: 1.5, inflict: ['poison', 0.3] },
+  oozeslam: { kind: 'natural', wt: 'melee', dmg: [7, 12], ap: 4, range: 1.9, inflict: ['poison', 0.45] },
+  pincer: { kind: 'natural', wt: 'melee', dmg: [4, 7], ap: 3, range: 1.5 },
+  mothdust: { kind: 'natural', wt: 'aether', dmg: [3, 6], ap: 4, range: 5, magic: true, inflict: ['slow', 0.25] },
+  thornbite: { kind: 'natural', wt: 'melee', dmg: [4, 8], ap: 3, range: 1.5, inflict: ['poison', 0.3] },
+  steamfist: { kind: 'natural', wt: 'melee', dmg: [8, 14], ap: 4, range: 1.8, tech: true, inflict: ['burn', 0.3] },
+  turretgun: { kind: 'natural', wt: 'gun', dmg: [5, 10], ap: 3, range: 9, tech: true },
+  dronegun: { kind: 'natural', wt: 'gun', dmg: [3, 7], ap: 3, range: 7, tech: true },
+  marinerifle: { kind: 'natural', wt: 'gun', dmg: [7, 12], ap: 4, range: 9, tech: true },
+  thornlash: { kind: 'natural', wt: 'aether', dmg: [8, 13], ap: 4, range: 7, magic: true, inflict: ['poison', 0.45] },
+  gristfist: { kind: 'natural', wt: 'melee', dmg: [11, 18], ap: 4, range: 2, tech: true, inflict: ['burn', 0.35] },
+  vanearc: { kind: 'natural', wt: 'aether', dmg: [9, 15], ap: 4, range: 8, magic: true, inflict: ['burn', 0.25] },
+  shotgun2: { kind: 'natural', wt: 'gun', dmg: [8, 13], ap: 4, range: 5, tech: true },
+});
+Object.assign(CONFIG.spells, {
+  ember: { wil: 6, fat: 6, ap: 4, range: 7, dmg: [7, 12], target: 'enemy', icon: 'ember' },
+  vines: { wil: 6, fat: 5, ap: 4, range: 7, dur: 6, turns: 2, target: 'enemy', icon: 'vines' },
+});
+Object.assign(CONFIG.recipes, {
+  antidote: { need: { herb: 2 }, schem: 'frm_antidote', repair: 0, n: 2 },
+  bomb: { need: { powder: 2, pipe: 1 }, schem: 'sch_bomb', repair: 1, n: 2 },
+  flamer: { need: { pipe: 3, gear: 2, powder: 1 }, schem: 'sch_flamer', repair: 3, n: 1 },
+  fuel: { need: { powder: 1, herb: 1 }, schem: 'sch_flamer', repair: 0, n: 10 },
+});
+Object.assign(CONFIG.foes, {
+  mudlark: { hp: 22, dex: 6, str: 5, weapon: 'shiv', armor: 1, def: 5, xp: 40, look: 'mudlark', gold: [4, 12], loot: [['antidote', 0.3, 1], ['bullets', 0.4, 5]] },
+  ratking: { hp: 55, dex: 6, str: 6, weapon: 'shotgun2', armor: 2, def: 8, xp: 120, look: 'mott', gold: [40, 70], loot: [['bomb', 1, 2]] },
+  slime: { hp: 24, dex: 3, str: 4, weapon: 'slimeglob', armor: 0, def: 0, xp: 35, look: 'slime', magic: true, speed: 2.2, split: ['slimelet', 2], loot: [['crystal', 0.2, 1]] },
+  slimelet: { hp: 9, dex: 4, str: 3, weapon: 'slimeglob', armor: 0, def: 5, xp: 10, look: 'slimelet', magic: true, speed: 2.8 },
+  slimequeen: { hp: 95, dex: 3, str: 7, weapon: 'oozeslam', armor: 1, def: 0, xp: 220, look: 'slimequeen', magic: true, speed: 2, size: 1.6, split: ['slime', 2], loot: [['crystal', 1, 2], ['antidote', 1, 2]] },
+  crawler: { hp: 20, dex: 7, str: 5, weapon: 'pincer', armor: 2, def: 10, xp: 35, look: 'crawler', speed: 3.8, loot: [['herb', 0.3, 1]] },
+  moth: { hp: 18, dex: 8, str: 2, weapon: 'mothdust', armor: 0, def: 20, xp: 40, look: 'moth', magic: true, speed: 3.6, loot: [['crystal', 0.3, 1], ['herb', 0.5, 1]] },
+  briarwolf: { hp: 28, dex: 7, str: 6, weapon: 'thornbite', armor: 1, def: 8, xp: 50, look: 'briarwolf', magic: true, speed: 4.2, loot: [['herb', 0.6, 2]] },
+  golem: { hp: 64, dex: 4, str: 9, weapon: 'steamfist', armor: 4, def: 0, xp: 110, look: 'golem', mech: true, speed: 2.6, loot: [['gear', 1, 2], ['pipe', 0.8, 2]] },
+  turret: { hp: 30, dex: 7, str: 1, weapon: 'turretgun', armor: 3, def: 0, xp: 60, look: 'turret', mech: true, immobile: true, aggroR: 9, loot: [['bullets', 1, 8], ['gear', 0.5, 1]] },
+  drone: { hp: 18, dex: 8, str: 2, weapon: 'dronegun', armor: 1, def: 15, xp: 45, look: 'drone', mech: true, speed: 4, loot: [['gear', 0.6, 1], ['powder', 0.4, 1]] },
+  marine: { hp: 34, dex: 7, str: 6, weapon: 'marinerifle', armor: 2, def: 8, xp: 70, look: 'marine', gold: [8, 20], loot: [['bullets', 0.8, 8], ['salve', 0.3, 1]] },
+  foreman: { hp: 130, dex: 4, str: 10, weapon: 'gristfist', armor: 5, def: 0, xp: 300, look: 'foreman', mech: true, size: 1.5, speed: 2.4, gold: [60, 90], loot: [['dockpass', 1, 1], ['foundryplate', 1, 1]] },
+  thornqueen: { hp: 150, dex: 6, str: 7, weapon: 'thornlash', armor: 2, def: 10, xp: 350, look: 'thornqueen', magic: true, size: 1.6, speed: 2.6, loot: [['heartseed', 1, 1], ['thornmail', 1, 1]] },
+  architect: { hp: 190, dex: 7, str: 6, weapon: 'vanearc', armor: 3, def: 12, xp: 600, look: 'architect', magic: true, size: 1.2, gold: [150, 200], loot: [['stormstaff', 1, 1]] },
+});
+CONFIG.companions.tamsin = { hp: 40, dex: 6, str: 6, weapon: 'shotgun2', armor: 1, def: 6, look: 'tamsin', tech: true };
+Object.assign(CONFIG.shops, {
+  wick: ['antidote', 'bomb', 'fuel', 'salve', 'bullets', 'frm_antidote', 'sabre'],
+  bramble: ['tome_ember', 'tome_vines', 'antidote', 'herb', 'elixir', 'thornblade', 'frm_antidote', 'thornmail'],
+});
+CONFIG.shops.garrick.push('sabre', 'marinecoat');
+CONFIG.shops.lysander.push('stormstaff', 'tome_ember');
+CONFIG.shops.thorne.push('sch_bomb', 'arcrifle');
+Object.assign(CONFIG.npcs, {
+  mott: { zone: 'undercity', c: 21, r: 2, look: 'mott', foe: 'ratking', group: 'mudlarks', pt: { skin: '#c8a080', hair: '#3a2a1a', style: 'wild', hat: 'top', beard: 'full', coat: '#5a2a4a', age: 0.6, scar: true, monocle: true } },
+  wick: { zone: 'undercity', c: 31, r: 3, look: 'wick', pt: { skin: '#e0c0a0', hair: '#cfcfcf', style: 'long', hat: 'wide', beard: 'full', coat: '#3a3a4a', age: 0.85 } },
+  grist: { zone: 'ashworks', c: 9, r: 12, look: 'foreman', foe: 'foreman', group: 'foundry', pt: { skin: '#b07a5a', hair: '#2a1a10', style: 'bald', hat: 'none', beard: 'mous', coat: '#3a3a40', age: 0.6, goggles: true, scar: true } },
+  tamsin: { zone: 'ashworks', c: 30, r: 19, look: 'tamsin', pt: { skin: '#a87050', hair: '#2a1a10', style: 'bun', hat: 'cap', beard: 'none', coat: '#6a3a1a', age: 0.35, fem: true, scar: true } },
+  worker1: { zone: 'ashworks', c: 28, r: 18, look: 'worker', pt: { skin: '#c89878', hair: '#5a3a2a', style: 'short', hat: 'cap', beard: 'mous', coat: '#4a4038', age: 0.5 } },
+  worker2: { zone: 'ashworks', c: 32, r: 20, look: 'worker', pt: { skin: '#8a5a3a', hair: '#1a1a1a', style: 'short', hat: 'cap', beard: 'full', coat: '#4a4038', age: 0.4 } },
+  worker3: { zone: 'ashworks', c: 33, r: 17, look: 'worker2', pt: { skin: '#e8c0a0', hair: '#b86a2a', style: 'braids', hat: 'none', beard: 'none', coat: '#4a4038', age: 0.3, fem: true } },
+  bramble: { zone: 'whisperwood', c: 7, r: 20, look: 'bramble', pt: { skin: '#c8a888', hair: '#5a7a3a', style: 'wild', hat: 'hood', beard: 'none', coat: '#3a4a2a', age: 0.7, fem: true, eyes: '#8f8' } },
+  vane: { zone: 'skydock', c: 35, r: 11, look: 'architect', foe: 'architect', group: 'sovereign', pt: { skin: '#d8c0a8', hair: '#8a8a9a', style: 'short', hat: 'top', beard: 'none', coat: '#2a2a3a', age: 0.7, mask: true, eyes: '#4deeea' } },
+});
+Object.assign(CONFIG.zones, {
+  undercity: {
+    base: 'k', dark: 1, ground: 'none', sky: 'ruins', fog: 0x141c1a, fogD: 0.032, wallH: 2.2, wallMat: 'sewer', weather: 'drip', grade: 'undercity', floorDepth: 2,
+    map: [
+      '##E#################################',
+      '#PkkL#kkkkkkkkL#kkkkkkkkkkkk#kkxxkL#',
+      '#kkkk#kkkxkkkkk#kkFkkkkkkFkk#kkkkkk#',
+      '#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#',
+      '#kkkk#kkkkkkrkk#kkkkkkkkkkkk#kkkkkk#',
+      '#kkkk#kkkkkkkkk#kkFkkxxkkFkk#kkkPkk#',
+      '######kkk#######kkkkkkkkkkkk#####k##',
+      '#~~~~~kkk~~~~~~~~~~~~__~~~~~~~~~~_~#',
+      '#~~~~~kkk~~~~~~~~~~~~__~~~~~~~~~~_~#',
+      '#kkkkkkkkkkkkkkkkkkkrkkkkkkkkkkkkkk#',
+      '#LkkkkkkkkkkkLkkkkkkkkkkkkkkLkkkkkk#',
+      '#######kk#########kk#######kk#######',
+      '#ooookkkkkkoooo#kkkkkkkkkkkkkkkkxrk#',
+      '#ookkkkkkkkkkko#kkkxkkkgkkkkgkkkkkk#',
+      '#okkRkkkkkkRkko#kkkkkkkkkkkkkkkkkkk#',
+      '#okkkkkkkkkkkko#kkk#####kk########k#',
+      '#okkkkooookkkko#kkk##kkkkkkkkkkkk#k#',
+      '#okkkooooookkko#kkk##kgkkkkxxkkgk#k#',
+      '#okkkkooookkkko#kkk##kkkkkkkkkkkk#k#',
+      '#okkkkkkkkkkkko#kkk##kkkkkkkkkkkk#k#',
+      '#okkRkkkkkkRkko#kkk#########kk####k#',
+      '#ookkkkkkkkkkko#kkkkkkkkkkkkkkkkkkk#',
+      '#ooookkkkkxkooo#kxkkkkkkLkkkkkkkkxk#',
+      '####################################',
+    ],
+    buildings: [],
+    foes: [{ id: 'm1', t: 'mudlark', c: 19, r: 3, group: 'mudlarks', neutral: true }, { id: 'm2', t: 'mudlark', c: 24, r: 4, group: 'mudlarks', neutral: true }, { id: 'm3', t: 'mudlark', c: 23, r: 2, group: 'mudlarks', neutral: true },
+      { id: 'sl1', t: 'slime', c: 4, r: 15 }, { id: 'sl2', t: 'slime', c: 12, r: 17 }, { id: 'sl3', t: 'slime', c: 8, r: 13 }, { id: 'sq', t: 'slimequeen', c: 8, r: 20, group: 'ooze' },
+      { id: 'cr1', t: 'crawler', c: 24, r: 13, group: 'tunnel' }, { id: 'cr2', t: 'crawler', c: 30, r: 12, group: 'tunnel' }, { id: 'cr3', t: 'crawler', c: 26, r: 18, group: 'vault' },
+      { id: 'rt1', t: 'clockrat', c: 17, r: 19 }, { id: 'rt2', t: 'clockrat', c: 34, r: 19 }, { id: 'sl4', t: 'slime', c: 10, r: 9 }],
+    chests: [{ id: 'lanternbox', c: 12, r: 21, items: [['lantern', 1], ['crystal', 1]], gold: 15 },
+      { id: 'cache', c: 30, r: 18, lock: 4, items: [['frm_antidote', 1], ['crystal', 2], ['bullets', 12]], gold: 60 },
+      { id: 'stash', c: 33, r: 2, lock: 3, items: [['bomb', 2], ['salve', 1]], gold: 30 }],
+    pickups: [{ id: 'uh1', c: 3, r: 4, item: 'herb' }, { id: 'uh2', c: 27, r: 9, item: 'antidote' }],
+    objects: [],
+    exits: [{ tiles: [[2, 0]], to: 'blackford', spawn: 'hatch' }],
+    spawns: { map: [2, 2], top: [2, 2] },
+  },
+  ashworks: {
+    base: ':', dark: 0, sky: 'ash', fog: 0x4a3028, fogD: 0.026, deadTrees: 1, weather: 'ash', grade: 'ashworks',
+    map: [
+      '######################################',
+      '#:=============================:#::::#',
+      '#::::::::::::::::::::::P:::::::P#::W:#',
+      '#::BBBBBBBBBBBB::Y:Y:Y::BBBBBBB:#:W::#',
+      '#::BBBBBBBBBBBB:::::::::BBBBBBB:#x:W:#',
+      '#::BBBBBBBBBBBB::Y:::Y::BBBBBBB:#::::#',
+      '#::BBBBBBBBBBBB:::::::::BBBBBBB::::::#',
+      '#::BBBBBBBBBBBB:::::::::BBBBBBB:::::x#',
+      '#::BBBBBBBBBBBBx::::::x:BBBBBBB:#::::#',
+      '#::BBBBBBBBBBBBx::::::x:::::::::#W:::#',
+      '#:LBBBBBBBBBBBBL:::::::L:::::::L#::::#',
+      '#:mmmmmmmmmmmmmmmmmmmmmAmmmmAmm:#:::W#',
+      '#:mmmrmmmmmmmmrmmmmmmmmmmrmmmmm:#::::#',
+      '#:^^^^^^mm^^^^^^^^^^mm^^^^^^^^^:#:W::#',
+      '#:::::::::::::::,,,:::::::::::::#::::#',
+      '#:mmmmmmmmmmmxm:,,,::::xx::::::::::::#',
+      '#:mmAmmmmmmmAmm:,,,:::::::%%%%K%%%%%:#',
+      '#:mmmmmmmmmmmmm:,,,:::::::%________%:#',
+      '#:mmmmmmmmFmmmm:,,,:::::::%________%:#',
+      '#:mmmmFmmmmmmmm:,,,:::::::%________%:#',
+      '#:mmmmmmmmmmmmm:,,,:::::::%________%:#',
+      '#:mmAmmmmmmmAmm:,,,:::::::%________%:#',
+      '#:mmmmmmmmmmmmm:,,,::::L::%________%:#',
+      '#::xx::::L:::::L,,,:L:::::%%%%%%%%%%:#',
+      '################::::##################',
+      '#.........T....L::::L..............T.#',
+      '#.T.............::::.....T...........#',
+      '#.....T.........::::..........T......#',
+      '#..T.........T..::::..T..........T...#',
+      '#TTTTTTTTTTTTTTTTEETTTTTTTTTTTTTTTTTT#',
+    ],
+    buildings: [{ x: 3, z: 3, w: 12, d: 8, h: 6.5, style: 'depot', sign: 'signFoundry' }, { x: 24, z: 3, w: 7, d: 6, h: 4.6, style: 'house', sign: 'signOffice' }],
+    foes: [{ id: 'fg1', t: 'golem', c: 11, r: 19, group: 'foundry', neutral: true }, { id: 'fg2', t: 'golem', c: 6, r: 17, group: 'foundry', neutral: true }, { id: 'ft1', t: 'turret', c: 19, r: 21, group: 'foundry', neutral: true },
+      { id: 'sd1', t: 'drone', c: 34, r: 6, group: 'scrap' }, { id: 'sd2', t: 'drone', c: 35, r: 10, group: 'scrap' }, { id: 'sc1', t: 'crawler', c: 34, r: 12, group: 'scrap' }, { id: 'sa1', t: 'automaton', c: 35, r: 8, group: 'scrap' }],
+    chests: [{ id: 'strongbox', c: 25, r: 10, lock: 3, items: [['shiftkey', 1], ['powder', 2]], gold: 80 },
+      { id: 'castings', c: 2, r: 15, items: [['pipe', 2], ['gear', 2]], gold: 0 },
+      { id: 'scrap', c: 36, r: 2, items: [['gear', 3], ['pipe', 1], ['fuel', 10]], gold: 20 }],
+    pickups: [{ id: 'ap1', c: 21, r: 18, item: 'powder' }, { id: 'ap2', c: 33, r: 13, item: 'crystal' }],
+    objects: [{ id: 'shiftlock', c: 30, r: 16, kind: 'shiftlock', flag: 'penOpen' }],
+    exits: [{ tiles: [[17, 29], [18, 29]], to: 'map' }],
+    spawns: { map: [17, 27] },
+  },
+  whisperwood: {
+    base: '.', dark: 0, sky: 'wood', fog: 0x24443c, fogD: 0.022, leaf: [0.36, 0.3, 0.55, 0.26], treeScale: 1.12, mist: 0x5aa890, weather: 'spores', grade: 'whisperwood', dim: 0.5,
+    map: [
+      'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+      'T..............T.......T...........T',
+      'T....T.......R........R...T.T......T',
+      'T.h.T...h.T.....NNNN.......T..T.Tb.T',
+      'T....T......T...NNNN.....,,,,,,,,,.T',
+      'T...........T...NNNN.....,,g,,,,,,.T',
+      'T........h......NNNN.....,,,,b,,,,.T',
+      'T...T....................,,,,,,g,,.T',
+      'T.......T.b..............,,,,,,,,,.T',
+      'T...b.T......R........R..,,,,,b,,,.T',
+      'T........T.......:.......,g,,,,,g,.T',
+      'T..........h.....:...T...,,,,,,,,,.T',
+      'T..h...T.....Tb..:....h....T:.T....T',
+      'T...............T:..........:......T',
+      'T.....T..........:..........:...Th.T',
+      'T....:::::::::::::::::::::::::.....T',
+      'T.....:.T....hT..:...h.........b...T',
+      'T..BBBB..........:..T..............T',
+      'T..BBBB..........:..b....~~~~~.....T',
+      'T..BBBB..........:......~~~~~~~.T..T',
+      'T..........T.....:.....T~~~~~~~....T',
+      'T................:..h...~~~~~~~....T',
+      'T..............T.:.......~~~~~.....T',
+      'T...........T....:T............T...T',
+      'T.....:..........:.....b...........T',
+      'T::::::::::::::::::::::::::::::::::E',
+      'T........b................h.......:E',
+      'T...........h......................T',
+      'T.........................T.T......T',
+      'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+    ],
+    buildings: [{ x: 3, z: 17, w: 4, d: 3, h: 3, style: 'hut' }],
+    foes: [{ id: 'tq', t: 'thornqueen', c: 18, r: 8, group: 'queen', neutral: true, dormant: true },
+      { id: 'bw1', t: 'briarwolf', c: 8, r: 12, group: 'pack1' }, { id: 'bw2', t: 'briarwolf', c: 10, r: 13, group: 'pack1' },
+      { id: 'bw3', t: 'briarwolf', c: 26, r: 14, group: 'pack2' }, { id: 'bw4', t: 'briarwolf', c: 29, r: 13, group: 'pack2' },
+      { id: 'mo1', t: 'moth', c: 28, r: 6 }, { id: 'mo2', t: 'moth', c: 30, r: 10 }, { id: 'mo3', t: 'moth', c: 5, r: 6 },
+      { id: 'wc1', t: 'crawler', c: 22, r: 20 }, { id: 'wc2', t: 'crawler', c: 12, r: 22 }],
+    chests: [{ id: 'roots', c: 21, r: 3, items: [['tome_vines', 1], ['crystal', 1]], gold: 0 }, { id: 'hollow', c: 33, r: 8, items: [['crystal', 2], ['elixir', 1]], gold: 25 }],
+    pickups: [{ id: 'wh1', c: 2, r: 1, item: 'herb' }, { id: 'wh2', c: 32, r: 24, item: 'herb' }, { id: 'wh3', c: 15, r: 27, item: 'herb' }],
+    objects: [{ id: 'hearttree', c: 17, r: 6, kind: 'hearttree', tiles: [[16, 3], [17, 3], [18, 3], [19, 3], [16, 4], [17, 4], [18, 4], [19, 4], [16, 5], [17, 5], [18, 5], [19, 5], [16, 6], [17, 6], [18, 6], [19, 6]] }],
+    exits: [{ tiles: [[35, 25], [35, 26]], to: 'map' }],
+    spawns: { map: [33, 25] },
+  },
+  skydock: {
+    base: 'm', dark: 0, ground: 'clouds', sky: 'sky', fog: 0x6a78a0, fogD: 0.006, weather: 'wind', grade: 'skydock', floorDepth: 0.6,
+    map: [
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '0mLmmmmmmmLmmmmmmmmmL000000000000000000000',
+      '0mmmmmmmmmmmmmmmmmmmm000000000000000000000',
+      '0mmBBBBBBmmmmmxxmmmmm000000___________0000',
+      '0mmBBBBBBmmmmmxmmmmmm00000_L________L__000',
+      '0mmBBBBBBmmmmmmmAmmmm00000___R____R_____00',
+      '0mmBBBBBBmmmmmmmmmxmm00000__x___________00',
+      '0mmBBBBBBmmPmmmmmmmmL00000______________00',
+      'Emmmmmmmmmmmmmmmmmmmm__________A________00',
+      'Emmmmmmmmmmmmmmmmmmmm__________A________00',
+      '0mmmmmmmmmmPmmmmmmmmL00000______________00',
+      '0mmmmxxmmmmmmmmmmmmmm00000__x___________00',
+      '0mmmmxmmmmmmBBBBBBmmm00000___R____R_____00',
+      '0mmmmmmmmmmmBBBBBBmmm00000_L________L__000',
+      '0mmmmmmmmmmmBBBBBBmmm000000___________0000',
+      '0mmmmmmmmxmmBBBBBBmmm000000000000000000000',
+      '0mmmmmmmmmmmBBBBBBmxm000000000000000000000',
+      '0mmmmmmmmmmmmmmmmmmmm000000000000000000000',
+      '0mLmmmmmmmLmmmmmmmmmL000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+      '000000000000000000000000000000000000000000',
+    ],
+    buildings: [{ x: 3, z: 6, w: 6, d: 5, h: 7.5, style: 'depot', sign: 'signSkydock' }, { x: 12, z: 15, w: 6, d: 5, h: 3.8, style: 'depot' }],
+    foes: [{ id: 'dd1', t: 'drone', c: 12, r: 6, group: 'patrol' }, { id: 'dd2', t: 'drone', c: 6, r: 18, group: 'patrol2' }, { id: 'dt1', t: 'turret', c: 19, r: 5, group: 'patrol' },
+      { id: 'dm1', t: 'marine', c: 19, r: 10, group: 'dock', neutral: true }, { id: 'dm2', t: 'marine', c: 19, r: 13, group: 'dock', neutral: true },
+      { id: 'sm1', t: 'marine', c: 33, r: 9, group: 'sovereign', neutral: true }, { id: 'sm2', t: 'marine', c: 33, r: 14, group: 'sovereign', neutral: true },
+      { id: 'sv1', t: 'drone', c: 36, r: 9, group: 'sovereign', neutral: true }, { id: 'sv2', t: 'drone', c: 36, r: 14, group: 'sovereign', neutral: true }],
+    chests: [{ id: 'locker', c: 13, r: 4, lock: 3, items: [['marinecoat', 1], ['bullets', 20]], gold: 40 }, { id: 'captain', c: 30, r: 7, items: [['arcrifle', 1], ['salve', 2]], gold: 100 }],
+    pickups: [{ id: 'sp1', c: 9, r: 20, item: 'salve' }],
+    objects: [{ id: 'gangway', c: 22, r: 11, kind: 'gangway', tiles: [[22, 11], [22, 12]], flag: 'gangwayOpen' }, { id: 'heart', c: 38, r: 11, kind: 'heart', tiles: [[38, 11], [38, 12]] }],
+    exits: [{ tiles: [[0, 11], [0, 12]], to: 'map' }],
+    spawns: { map: [2, 11] },
+  },
+});
+CONFIG.zones.blackford.objects.push({ id: 'hatch', c: 31, r: 20, kind: 'hatch' });
+CONFIG.zones.blackford.spawns.hatch = [30, 20];
+Object.assign(CONFIG.world.locs, { undercity: { x: 262, y: 300 }, ashworks: { x: 586, y: 300 }, whisperwood: { x: 150, y: 112 }, skydock: { x: 590, y: 66 } });
+CONFIG.world.roads.push(['blackford', 'undercity'], ['station', 'ashworks'], ['blackford', 'ashworks'], ['crash', 'whisperwood'], ['ruins', 'whisperwood'], ['ashworks', 'skydock'], ['ruins', 'skydock']);
+CONFIG.world.ambush.push(['mudlark', 'mudlark', 'slime'], ['briarwolf', 'briarwolf'], ['moth', 'moth', 'briarwolf'], ['drone', 'drone', 'marine'], ['golem', 'drone']);
 
 /* ============================== TEXT ================================ */
 // All text i spelet: varje nyckel har [engelska, svenska]. Engelska är standard; svenska via ?lang=sv, knappen eller L.
@@ -882,6 +1160,161 @@ const TX = {
   'o.altar.guild': ['Seal the Core for the Gearwright Guild.', 'Försegla kärnan åt Kugghjulsgillet.'], 'o.altar.conclave': ['Bind the Core under the Conclave\'s wards.', 'Bind kärnan under Konklavens skydd.'],
   'o.altar.shatter': ['Shatter the Core on the altar stone.', 'Krossa kärnan mot altarstenen.'], 'o.altar.keep': ['Keep the Core for yourself.', 'Behåll kärnan själv.'], 'o.altar.later': ['Not yet.', 'Inte än.'],
 };
+/* ---------- Akt II: texter (engelska, svenska) ---------- */
+Object.assign(TX, {
+  // områden
+  zone_undercity: ['The Undercity', 'Underjorden'], zsub_undercity: ['Sewers and smugglers beneath Blackford', 'Kloaker och smugglare under Blackford'],
+  zone_ashworks: ['Ashworks Foundry', 'Askverkets gjuteri'], zsub_ashworks: ['Furnaces east of the station', 'Masugnar öster om stationen'],
+  zone_whisperwood: ['The Whisperwood', 'Viskskogen'], zsub_whisperwood: ['An old forest that remembers', 'En gammal skog som minns'],
+  zone_skydock: ['The Skydock', 'Himmelsdockan'], zsub_skydock: ['Above the clouds, where the Sovereign waits', 'Ovanför molnen, där Sovereign väntar'],
+  signFoundry: ['ASHWORKS FOUNDRY', 'ASKVERKETS GJUTERI'], signOffice: ['FOREMAN', 'VERKMÄSTARE'], signSkydock: ['SKYDOCK CONTROL', 'DOCKKONTROLL'],
+  // föremål
+  i_sabre: ['Cavalry sabre', 'Kavallerisabel'], i_thornblade: ['Thornblade', 'Törnklinga'], i_flamer: ['Boiler flamer', 'Ångkastare'], i_arcrifle: ['Arc rifle', 'Bågblixtgevär'],
+  i_stormstaff: ['Storm staff', 'Stormstav'], i_marinecoat: ['Sky-marine coat', 'Luftmarinrock'], i_thornmail: ['Thornmail', 'Törnbrynja'], i_foundryplate: ['Foundry plate', 'Gjuteripansar'],
+  i_antidote: ['Antidote', 'Motgift'], i_bomb: ['Clockwork bomb', 'Urverksbomb'], i_fuel: ['Flamer fuel', 'Bränsle'],
+  i_sch_flamer: ['Schematic: Boiler flamer', 'Ritning: Ångkastare'], i_sch_bomb: ['Schematic: Clockwork bomb', 'Ritning: Urverksbomb'], i_frm_antidote: ['Formula: Antidote', 'Formel: Motgift'],
+  i_tome_ember: ['Tome of the Ember Lance', 'Bok: Glödlans'], i_tome_vines: ['Tome of Grasping Vines', 'Bok: Gripande rankor'],
+  i_journal: ['Silas\'s journal', 'Silas dagbok'], i_dockpass: ['Skydock pass', 'Passersedel till dockan'], i_lantern: ['Wick\'s lantern', 'Wicks lykta'],
+  i_heartseed: ['Heartseed', 'Hjärtfrö'], i_shiftkey: ['Shift key', 'Skiftnyckel'],
+  d_antidote: ['Cures poison and burns, restores 6 HP.', 'Botar gift och brännskador, återger 6 HP.'],
+  d_bomb: ['Throw at a foe within 6 tiles: 10–18 damage to everyone nearby, and it may set them alight.', 'Kasta mot en fiende inom 6 rutor: 10–18 skada på alla i närheten, och den kan sätta eld på dem.'],
+  d_fuel: ['Fuel for the boiler flamer.', 'Bränsle till ångkastaren.'],
+  d_journal: ['Silas\'s notes on crystal shipments, paid for by "the Architect".', 'Silas anteckningar om kristallfrakter, betalda av "Arkitekten".'],
+  d_dockpass: ['A brass pass stamped by Foreman Grist. It opens the Skydock.', 'En passersedel i mässing, stämplad av verkmästare Grist. Den öppnar himmelsdockan.'],
+  d_lantern: ['Silver, with a blue glass. Wick will want it back.', 'Silver, med blått glas. Wick vill ha tillbaka den.'],
+  d_heartseed: ['A warm seed from the Whisperwood\'s heart.', 'Ett varmt frö från Viskskogens hjärta.'],
+  d_shiftkey: ['Opens the shift lock on the workers\' pen.', 'Öppnar skiftlåset till arbetarnas fålla.'],
+  d_poisonW: ['May poison', 'Kan förgifta'], d_burnW: ['May set alight', 'Kan sätta eld'], d_slowW: ['May slow', 'Kan sakta ner'],
+  s_ember: ['Ember Lance', 'Glödlans'], sd_ember: ['7–12 damage and sets the target alight.', '7–12 skada och sätter eld på målet.'],
+  s_vines: ['Grasping Vines', 'Gripande rankor'], sd_vines: ['Roots a foe in place: it cannot move for 2 turns (6 seconds).', 'Rotar fast en fiende: den kan inte röra sig på 2 turer (6 sekunder).'],
+  // fiender
+  f_mudlark: ['Mudlark', 'Gyttjelärka'], f_ratking: ['Mott the Rat King', 'Råttkungen Mott'], f_slime: ['Aether slime', 'Etersörja'], f_slimelet: ['Slimelet', 'Sörjunge'],
+  f_slimequeen: ['Mother of Ooze', 'Sörjans moder'], f_crawler: ['Mire crawler', 'Träskkrypare'], f_moth: ['Lantern moth', 'Lyktmal'], f_briarwolf: ['Briar wolf', 'Törnvarg'],
+  f_golem: ['Steam golem', 'Ånggolem'], f_turret: ['Sentry turret', 'Vakttorn'], f_drone: ['Sky drone', 'Luftdrönare'], f_marine: ['Sky marine', 'Luftmarinsoldat'],
+  f_foreman: ['Foreman Grist', 'Verkmästare Grist'], f_thornqueen: ['The Thorn Queen', 'Törndrottningen'], f_architect: ['The Architect', 'Arkitekten'],
+  // figurer
+  n_mott: ['Mott, the Rat King', 'Mott, råttkungen'], n_wick: ['Old Wick', 'Gamle Wick'], n_grist: ['Foreman Grist', 'Verkmästare Grist'], n_tamsin: ['Tamsin Hale', 'Tamsin Hale'],
+  n_worker1: ['Foundry worker', 'Gjuteriarbetare'], n_worker2: ['Foundry worker', 'Gjuteriarbetare'], n_worker3: ['Foundry worker', 'Gjuteriarbetare'],
+  n_bramble: ['Bramble', 'Bramble'], n_vane: ['Cornelius Vane', 'Cornelius Vane'],
+  o_hatch: ['Sewer hatch', 'Kloaklucka'], o_shiftlock: ['Shift lock', 'Skiftlås'], o_hearttree: ['The heart-tree', 'Hjärtträdet'], o_gangway: ['Gangway', 'Landgången'], o_heart: ['The heart engine', 'Hjärtmaskinen'],
+  // status
+  st_poison: ['Poisoned', 'Förgiftad'], st_burn: ['Burning', 'Brinner'], st_root: ['Rooted', 'Fastrotad'], st_slow: ['Slowed', 'Saktad'], st_shield: ['Shielded', 'Skyddad'],
+  logPoison: ['{0} is poisoned.', '{0} är förgiftad.'], logBurn: ['{0} catches fire!', '{0} fattar eld!'], logRoot: ['Vines hold {0} fast.', 'Rankor håller {0} fast.'],
+  logDot: ['{0} takes {1} damage from {2}.', '{0} tar {1} skada av {2}.'], logCured: ['{0} is cured.', '{0} är botad.'], logRooted: ['You are rooted to the spot!', 'Du sitter fast!'],
+  logSplit: ['The slime splits in two!', 'Sörjan delar sig i två!'], logSummon: ['{0} calls for help!', '{0} kallar på hjälp!'], logVent: ['{0} vents scalding steam!', '{0} släpper ut skållhet ånga!'],
+  logBomb: ['The bomb goes off!', 'Bomben smäller!'], logJournal: ['You find Silas\'s journal among his things.', 'Du hittar Silas dagbok bland hans saker.'],
+  logAegis: ['The Architect\'s aether wings drink the blow.', 'Arkitektens etervingar suger upp slaget.'], logAegisGone: ['Without the Whisperwood\'s crystal, the Architect has no shield.', 'Utan Viskskogens kristall har Arkitekten ingen sköld.'],
+  logWorkers: ['The workers stream out of the pen, cheering.', 'Arbetarna strömmar ut ur fållan och jublar.'], logQueenCalm: ['The Thorn Queen kneels, and sinks into the roots.', 'Törndrottningen knäfaller och sjunker ner bland rötterna.'],
+  logVaneYield: ['Vane takes off his mask and walks down the gangway.', 'Vane tar av sig masken och går nerför landgången.'],
+  bombTarget: ['Choose where to throw the bomb.', 'Välj var bomben ska kastas.'],
+  quests: ['Quests', 'Uppdrag'], minimap: ['Map', 'Karta'], hideTracker: ['Hide', 'Dölj'],
+  // följeslagare
+  b_tamsin_join: ['About time someone fought back. Lead on.', 'Dags att någon slår tillbaka. Gå före.'], b_tamsin_city: ['Blackford. Three months\' wages are owed in this town.', 'Blackford. Tre månaders lön är skyldig i den här stan.'],
+  b_tamsin_ruins: ['Old stones. No union in here, I\'ll bet.', 'Gamla stenar. Ingen fackförening här inne, vågar jag slå vad om.'], b_tamsin_cast: ['Sparks without a furnace. Unnatural.', 'Gnistor utan ugn. Onaturligt.'],
+  b_tamsin_craft: ['Good hands. You\'d make foreman.', 'Bra händer. Du skulle bli verkmästare.'], b_tamsin_station: ['The rails that carried our castings away.', 'Rälsen som förde bort våra gjutgods.'],
+  b_sera_undercity: ['The smell! Even the aether down here is mouldy.', 'Lukten! Till och med etern här nere har möglat.'], b_hilda_undercity: ['Good drains, these. Shame about the tenants.', 'Bra avlopp, de här. Synd om hyresgästerna.'],
+  b_sera_whisperwood: ['Listen… the trees are singing. And they are hurting.', 'Lyssna… träden sjunger. Och de har ont.'], b_hilda_whisperwood: ['Too many trees. Where do they keep the boilers?', 'För många träd. Var har de ångpannorna?'],
+  b_sera_ashworks: ['So much fire and not one ward against it.', 'Så mycket eld och inte en enda skyddsrun.'], b_hilda_ashworks: ['Now this is a proper foundry. Badly run, mind.', 'Det här är ett riktigt gjuteri. Illa skött, bara.'],
+  b_sera_skydock: ['I can see the whole moor from here. And no one to catch us.', 'Jag ser hela heden härifrån. Och ingen som fångar oss.'], b_hilda_skydock: ['Three hundred tons of brass, flying. I need to sit down.', 'Trehundra ton mässing som flyger. Jag måste sätta mig.'],
+  b_tamsin_skydock: ['We cast those plates. Every rivet.', 'Vi gjöt de där plåtarna. Varenda nit.'], b_tamsin_whisperwood: ['Trees. Lots of them. Is that normal?', 'Träd. Massor av dem. Är det normalt?'], b_tamsin_undercity: ['Smells like the slag pit on a Monday.', 'Luktar som slaggropen en måndag.'],
+  b_tamsin_ashworks: ['Home, such as it is.', 'Hemma, om man kan kalla det så.'],
+  // uppdrag: huvuduppdraget i akt II
+  q_main_7: ['Silas worked for a patron he calls "the Architect", who paid for crystal smuggled through the Undercity beneath Blackford. Climb down the old sewer hatch by the canal.', 'Silas arbetade för en beskyddare han kallar "Arkitekten", som betalade för kristall som smugglades genom underjorden under Blackford. Klättra ner genom den gamla kloakluckan vid kanalen.'],
+  q_main_8: ['Mott, the Rat King of the Undercity, says the crystal goes to the Ashworks Foundry east of the station. Find out who runs it.', 'Mott, underjordens råttkung, säger att kristallen går till Askverkets gjuteri öster om stationen. Ta reda på vem som styr det.'],
+  q_main_9: ['Foreman Grist works for the Architect, who waits at the Skydock with his airship, the Sovereign. Get aboard.', 'Verkmästare Grist arbetar för Arkitekten, som väntar vid himmelsdockan med sitt luftskepp Sovereign. Ta dig ombord.'],
+  q_main_10: ['Cornelius Vane, the Architect, stands on the Sovereign\'s deck. Stop him.', 'Cornelius Vane, Arkitekten, står på Sovereigns däck. Stoppa honom.'],
+  q_main_11: ['The Sovereign\'s heart engine is waiting for the Core. Decide its fate.', 'Sovereigns hjärtmaskin väntar på kärnan. Avgör dess öde.'],
+  q_slime: ['The Bubbling Cistern', 'Den bubblande cisternen'],
+  q_slime_0: ['Mott wants the Mother of Ooze in the old cistern dead. Then he will talk.', 'Mott vill att Sörjans moder i den gamla cisternen ska dö. Då pratar han.'],
+  q_slime_1: ['The Mother of Ooze is dead. Tell Mott.', 'Sörjans moder är död. Berätta för Mott.'],
+  q_lantern: ['Wick\'s Lantern', 'Wicks lykta'], q_lantern_0: ['Old Wick lost his silver lantern in the slime cistern. Bring it back.', 'Gamle Wick tappade sin silverlykta i sörjcisternen. Hämta den.'],
+  q_strike: ['The Locked Shift', 'Det låsta skiftet'],
+  q_strike_0: ['Foreman Grist has locked the striking workers in their pen. Open the shift lock: pick it, rewire it, break it, or find his shift key.', 'Verkmästare Grist har låst in de strejkande arbetarna i fållan. Öppna skiftlåset: dyrka, koppla om, bryt upp eller hitta hans skiftnyckel.'],
+  q_strike_1: ['The workers are free. Talk to Tamsin Hale.', 'Arbetarna är fria. Prata med Tamsin Hale.'],
+  q_blight: ['The Withering Wood', 'Den vissnande skogen'],
+  q_blight_0: ['Crystal mining has poisoned the Whisperwood and woken the Thorn Queen. Kill her, or calm the heart-tree with magick or a dampener.', 'Kristallbrytning har förgiftat Viskskogen och väckt Törndrottningen. Döda henne, eller lugna hjärtträdet med magi eller en dämpare.'],
+  q_blight_1: ['The wood is quiet again. Return to Bramble.', 'Skogen är lugn igen. Gå tillbaka till Bramble.'],
+  how_key: ['with the key', 'med nyckeln'],
+  end_people: ['You hand the Sovereign to Tamsin Hale and the Ashworks crews. By spring she flies coal and grain to every town on the moor, and the Guild and the Conclave must ask the workers for a ride. The Core turns her engines and answers to no one in particular.', 'Du lämnar Sovereign till Tamsin Hale och Askverkets arbetslag. Till våren flyger hon kol och spannmål till varje stad på heden, och både Gillet och Konklaven får be arbetarna om skjuts. Kärnan driver hennes maskiner och lyder ingen särskild.'],
+  // ---------- dialoger ----------
+  // kloakluckan
+  'd.hatch.n0': ['An iron hatch, rusted at the edges. Warm air and the smell of the canal rise through the slots. A ladder goes down into the dark.', 'En järnlucka, rostig i kanterna. Varm luft och kanallukt stiger upp genom springorna. En stege leder ner i mörkret.'],
+  'o.hatch.down': ['Climb down.', 'Klättra ner.'],
+  // Mott
+  'd.mott.n0': ['*A broad man in a dented top hat lounges on a throne of crates.* Well now. A topsider with clean boots. You\'re standing in my court, friend. I\'m Mott, and down here everything that floats past gets a price.', '*En bred man i en bucklig cylinderhatt vilar på en tron av lådor.* Ser man på. En ovanjording med rena stövlar. Du står i mitt hov, min vän. Jag heter Mott, och här nere har allt som flyter förbi ett pris.'],
+  'd.mott.back': ['Back again? Mind the floor, it bites.', 'Tillbaka igen? Akta golvet, det bits.'],
+  'd.mott.who': ['King of rats, mayor of muck. The Watch don\'t come down here, the Guild pretends we don\'t exist, and the Conclave holds its nose. Suits me.', 'Råttornas kung, gyttjans borgmästare. Vakten kommer inte hit ner, Gillet låtsas att vi inte finns och Konklaven håller för näsan. Det passar mig.'],
+  'd.mott.crystal': ['Crates of the stuff, every week, up from the ruins and out to the east. Good money. Why should I tell you where it goes?', 'Lådor fulla, varje vecka, upp från ruinerna och ut österut. Bra betalt. Varför skulle jag berätta vart de tar vägen?'],
+  'd.mott.favor': ['There is something. The old cistern to the south-west. Something big is breeding slimes in there, and they eat my lads\' boots with the lads still in them. Kill the mother and I\'ll sing like a kettle.', 'Det finns en sak. Den gamla cisternen i sydväst. Något stort föder sörja där inne, och de äter mina grabbars stövlar med grabbarna kvar i. Döda modern så sjunger jag som en kittel.'],
+  'd.mott.tell': ['Ashworks Foundry, east of the station. A foreman called Grist signs for every crate, and the money comes from a man nobody\'s seen. Calls himself the Architect. That\'s all I know, and it\'s more than\'s healthy.', 'Askverkets gjuteri, öster om stationen. En verkmästare som heter Grist kvitterar varje låda, och pengarna kommer från en man som ingen har sett. Han kallar sig Arkitekten. Mer vet jag inte, och det är redan mer än vad som är nyttigt.'],
+  'd.mott.after': ['Off you go. And if the Architect asks — you never met me.', 'Iväg med dig. Och om Arkitekten frågar har du aldrig träffat mig.'],
+  'd.mott.fight': ['Mott sighs and reaches under his throne for a short, ugly shotgun. "Lads. Company."', 'Mott suckar och sträcker sig under tronen efter en kort, ful hagelbössa. "Grabbar. Vi har besök."'],
+  'o.mott.who': ['Who are you, exactly?', 'Vem är du egentligen?'], 'o.mott.crystal': ['I\'m looking for aether crystal that came through here.', 'Jag letar efter eterkristall som har passerat här.'],
+  'o.mott.pay': ['Here. Buy yourself a better hat.', 'Här. Köp dig en bättre hatt.'], 'o.mott.pers': ['Your buyer shot down an airship. When he\'s done, he\'ll sink you too.', 'Din köpare sköt ner ett luftskepp. När han är klar sänker han dig också.'],
+  'o.mott.str': ['Tell me, or I start breaking crates. Then rats.', 'Berätta, annars börjar jag slå sönder lådor. Sedan råttor.'], 'o.mott.favor': ['Is there something you need done?', 'Finns det något du behöver hjälp med?'],
+  'o.mott.done': ['The Mother of Ooze is dead.', 'Sörjans moder är död.'],
+  // Wick
+  'd.wick.n0': ['Mind the drip. Wick\'s the name. I used to light the lamps up top, till the Guild put them on gas. Now I keep the dark down here honest. Lamp oil, antidotes, a bomb or two.', 'Akta droppet. Wick heter jag. Jag tände lyktorna där uppe tills Gillet gick över till gas. Nu håller jag mörkret här nere hederligt. Lampolja, motgift, en bomb eller två.'],
+  'd.wick.lantern': ['My lantern. Silver, with a blue glass. Dropped it in the cistern when the slimes came. Bring it back and I\'ll teach you to make my bombs.', 'Min lykta. Silver, med blått glas. Jag tappade den i cisternen när sörjan kom. Hämta den så lär jag dig göra mina bomber.'],
+  'd.wick.thanks': ['Oh, you beauty. Here, the recipe. Mind your eyebrows.', 'Åh, din skönhet. Här, receptet. Akta ögonbrynen.'],
+  'o.wick.shop': ['Show me what you have.', 'Visa vad du har.'], 'o.wick.lost': ['You look like you\'ve lost something.', 'Du ser ut som om du har tappat något.'], 'o.wick.give': ['Is this your lantern?', 'Är det här din lykta?'],
+  // Grist
+  'd.grist.n0': ['*The voice booms out of a riveted steam-suit, behind a fogged glass visor.* Visitors fill out a form. You haven\'t filled out a form. State your business before I pour you into a mould.', '*Rösten dånar ur en nitad ångrustning, bakom ett immigt glasvisir.* Besökare fyller i en blankett. Du har inte fyllt i någon blankett. Säg ditt ärende innan jag häller dig i en form.'],
+  'd.grist.arch': ['To the man who pays. The Architect is building himself a sky-ship at the Skydock, and only my pass gets you up the lift. Why would I give you one?', 'Till mannen som betalar. Arkitekten bygger sig ett himmelsskepp vid dockan, och bara mitt pass tar dig upp med hissen. Varför skulle jag ge dig ett?'],
+  'd.grist.strike': ['They stopped the line. Lines don\'t stop. When the Architect pays me, I\'ll pay them.', 'De stoppade linan. Linor stannar inte. När Arkitekten betalar mig betalar jag dem.'],
+  'd.grist.pass': ['*Grist stamps a brass pass hard enough to dent the table.* Lift\'s at the Skydock, north-east. Don\'t come back.', '*Grist stämplar en passersedel i mässing så hårt att bordet får en buckla.* Hissen står vid dockan, i nordost. Kom inte tillbaka.'],
+  'd.grist.after': ['Form\'s filed. Go away.', 'Blanketten är arkiverad. Gå härifrån.'],
+  'o.grist.arch': ['Who do you ship the crystal to?', 'Vem skickar du kristallen till?'], 'o.grist.strike': ['Why are your workers locked up?', 'Varför är dina arbetare inlåsta?'],
+  'o.grist.pers': ['Silas Crane is finished. The Guild and the Conclave are next, and you\'re the one holding the crates.', 'Silas Crane är färdig. Gillet och Konklaven står på tur, och det är du som sitter med lådorna.'],
+  'o.grist.journal': ['Silas\'s journal. Your name is next to every crate. The Watch would love to read it.', 'Silas dagbok. Ditt namn står bredvid varje låda. Vakten skulle älska att läsa den.'],
+  'o.grist.pay': ['Every man has a price. Here is yours.', 'Alla har ett pris. Här är ditt.'], 'o.grist.fix': ['Your crucible is cracked. I can hear it. A repair for a pass?', 'Din degel har en spricka. Jag hör det. En lagning mot ett pass?'],
+  'o.grist.free': ['Your workers are out. Your foundry is dead. Sign.', 'Dina arbetare har gått. Ditt gjuteri är dött. Skriv på.'],
+  // Tamsin och arbetarna
+  'd.tamsin.n0': ['You\'re not one of Grist\'s bullies. Good. They locked us in here after we stopped the line: no pay for three months while the Architect\'s crates go out every night. Open that shift lock and we walk.', 'Du är inte en av Grists gorillor. Bra. De låste in oss här när vi stoppade linan: ingen lön på tre månader medan Arkitektens lådor går ut varje natt. Öppna skiftlåset så går vi.'],
+  'd.tamsin.arch': ['Only that he\'s building something enormous at the Skydock. We cast the plates for it. Three hundred tons of brass that wants to fly.', 'Bara att han bygger något enormt vid himmelsdockan. Vi gjöt plåtarna till det. Trehundra ton mässing som vill flyga.'],
+  'd.tamsin.how': ['Pick it, rewire it, break it, or find Grist\'s shift key. He keeps it in the office strongbox.', 'Dyrka det, koppla om det, bryt upp det eller hitta Grists skiftnyckel. Han har den i kontorets kassaskåp.'],
+  'd.tamsin.freed': ['We\'re free. Blackford is going to hear about this. Here, the boys drew this up on the line: a boiler that spits fire. Seems only fair you have it.', 'Vi är fria. Blackford kommer att få höra om det här. Här, grabbarna ritade den här vid linan: en ångpanna som spottar eld. Det är bara rättvist att du får den.'],
+  'd.tamsin.after': ['If you\'re going after the Architect, I want a piece of him.', 'Om du ska ta dig an Arkitekten vill jag ha en bit av honom.'],
+  'd.tamsin.joined': ['Lead on. I\'ll mind your back.', 'Gå före. Jag håller ryggen fri.'], 'd.tamsin.full': ['You\'ve a crowd already. Find me if there\'s room.', 'Du har redan sällskap. Hitta mig om det blir plats.'],
+  'o.tamsin.arch': ['What do you know about the Architect?', 'Vad vet du om Arkitekten?'], 'o.tamsin.how': ['How do I open the lock?', 'Hur öppnar jag låset?'], 'o.tamsin.join': ['Come with me. I\'m going after the Architect.', 'Följ med mig. Jag ska ta mig an Arkitekten.'],
+  'd.worker.n0': ['Is it true? Someone\'s finally going to open that lock?', 'Är det sant? Ska någon äntligen öppna låset?'], 'd.worker.free': ['Free air! It still tastes of ash, but it\'s ours.', 'Fri luft! Den smakar fortfarande aska, men den är vår.'],
+  // skiftlåset
+  'd.shiftlock.n0': ['A heavy shift lock, its clockwork tumblers the size of fists, seals the workers\' pen.', 'Ett tungt skiftlås med kugghjul stora som nävar spärrar arbetarnas fålla.'],
+  'o.shiftlock.pick': ['Pick the tumblers one by one.', 'Dyrka kugghjulen ett i taget.'], 'o.shiftlock.wire': ['Rewire the release solenoid.', 'Koppla om utlösarmagneten.'], 'o.shiftlock.break': ['Wrench it off its hinges.', 'Bänd loss det ur gångjärnen.'], 'o.shiftlock.key': ['Use the shift key.', 'Använd skiftnyckeln.'],
+  // Bramble och hjärtträdet
+  'd.bramble.n0': ['*A woman with moss in her hair and bark on her knuckles.* Quiet. The wood is listening, and it is in pain. Someone has been digging crystal out of its roots and bleeding aether into the soil. The Thorn Queen has woken angry.', '*En kvinna med mossa i håret och bark på knogarna.* Tyst. Skogen lyssnar, och den har ont. Någon har grävt kristall ur dess rötter och blött eter ner i jorden. Törndrottningen har vaknat i vredesmod.'],
+  'd.bramble.back': ['The wood remembers you. That is not always a good thing.', 'Skogen minns dig. Det är inte alltid något bra.'],
+  'd.bramble.queen': ['The wood\'s own heart, wearing a body of briar. She guards the old heart-tree. Now the poison makes her hunt anything that walks.', 'Skogens eget hjärta, i en kropp av törne. Hon vaktar det gamla hjärtträdet. Nu får giftet henne att jaga allt som går.'],
+  'd.bramble.help': ['Kill her, and the wood will scar but live. Or calm her: three aether crystals laid at the heart-tree, by someone with magick in their blood, will draw the poison out. Your tinkers could build a dampener, I suppose. Brass in my wood. Ugh.', 'Döda henne, så får skogen ett ärr men lever. Eller lugna henne: tre eterkristaller lagda vid hjärtträdet, av någon med magi i blodet, drar ut giftet. Era mekaniker kunde väl bygga en dämpare. Mässing i min skog. Usch.'],
+  'd.bramble.done': ['The wood breathes again. Take this. And know that the Architect\'s shield was grown from crystal stolen here. The wood has taken its gift back.', 'Skogen andas igen. Ta det här. Och vet att Arkitektens sköld odlades ur kristall som stals härifrån. Skogen har tagit tillbaka sin gåva.'],
+  'o.bramble.queen': ['Who is the Thorn Queen?', 'Vem är Törndrottningen?'], 'o.bramble.help': ['How do I stop her?', 'Hur stoppar jag henne?'], 'o.bramble.shop': ['What do you trade?', 'Vad byter du?'], 'o.bramble.done': ['The Thorn Queen is at peace.', 'Törndrottningen har fått frid.'],
+  'd.hearttree.n0': ['The heart-tree\'s bark is split, and violet light bleeds from the cracks. Above you, the Thorn Queen watches without blinking.', 'Hjärtträdets bark är sprucken och violett ljus blöder ur sprickorna. Ovanför dig ser Törndrottningen på utan att blinka.'],
+  'd.hearttree.calm': ['The heart-tree glows a slow, even green.', 'Hjärtträdet lyser i ett långsamt, jämnt grönt.'],
+  'o.hearttree.magic': ['Lay the crystals at the roots and sing to the light.', 'Lägg kristallerna vid rötterna och sjung för ljuset.'], 'o.hearttree.tech': ['Build a dampener from gears and wire.', 'Bygg en dämpare av kugghjul och tråd.'],
+  // landgången
+  'd.gangway.n0': ['Two sky marines bar the gangway to the Sovereign. "Pass, or turn around."', 'Två luftmarinsoldater spärrar landgången till Sovereign. "Passersedel, eller vänd om."'],
+  'o.gangway.pass': ['Show the foreman\'s pass.', 'Visa verkmästarens pass.'], 'o.gangway.sneak': ['Wait for the guard to change and slip past.', 'Vänta på vaktbytet och smit förbi.'], 'o.gangway.pers': ['The Architect sent for me. Ask him, if you dare.', 'Arkitekten skickade efter mig. Fråga honom, om ni vågar.'],
+  // Vane
+  'd.vane.n0': ['*A tall man in a brass half-mask turns from the rail. Behind him, wings of crystal and brass unfold.* Professor Wren\'s courier. He always did trust the wrong people. You\'ve brought me my Core.', '*En lång man med en halvmask av mässing vänder sig från relingen. Bakom honom vecklas vingar av kristall och mässing ut.* Professor Wrens kurir. Han litade alltid på fel människor. Du har kommit med min kärna.'],
+  'd.vane.why': ['Because Blackford is a city of two thieves, the Guild and the Conclave, each stealing half the world. The Core balances both. With it the Sovereign never lands, and neither faction rules anything again. Except me, I admit.', 'För att Blackford är en stad med två tjuvar, Gillet och Konklaven, som stjäl var sin halva av världen. Kärnan balanserar båda. Med den landar Sovereign aldrig, och ingen av dem styr något igen. Utom jag, ska erkännas.'],
+  'd.vane.wren': ['Wren. We built it in a shed with a leaking roof. He wanted to give it away; I wanted to use it. One of us had to be the grown-up.', 'Wren. Vi byggde den i ett skjul med läckande tak. Han ville ge bort den; jag ville använda den. En av oss var tvungen att vara vuxen.'],
+  'd.vane.yield': ['*Vane looks at the clouds for a long time. Then he unbuckles the mask.* Take the ship\'s heart, then. I\'m too old to fall.', '*Vane ser länge ut över molnen. Sedan knäpper han upp masken.* Ta skeppets hjärta, då. Jag är för gammal för att falla.'],
+  'd.vane.unbind': ['You reach into the aether threading his wings and pull. Crystal cracks like ice. Vane staggers. "You… Conclave brat!"', 'Du sträcker dig in i etern som löper genom hans vingar och drar. Kristallen spricker som is. Vane vacklar. "Din… konklavunge!"'],
+  'd.vane.override': ['You yank a valve on the deck housing. Every drone on the Sovereign drops like a stone. "Clever," Vane says. "Wren\'s pupil after all."', 'Du rycker i en ventil på däckhuset. Varenda drönare på Sovereign faller som en sten. "Smart", säger Vane. "Wrens elev trots allt."'],
+  'd.vane.fight': ['Vane spreads his wings. "Then let us see who falls first."', 'Vane breder ut vingarna. "Då får vi se vem som faller först."'],
+  'o.vane.why': ['Why shoot down the Meridian?', 'Varför sköt du ner Meridian?'], 'o.vane.wren': ['Wren said you built the Core together.', 'Wren sa att ni byggde kärnan tillsammans.'],
+  'o.vane.pers': ['The Guild and the Conclave are both coming. Stand down and you walk away.', 'Både Gillet och Konklaven är på väg. Ge upp så får du gå.'],
+  'o.vane.magic': ['Unbind the aether in his wings.', 'Lös upp etern i hans vingar.'], 'o.vane.tech': ['Shut down the ship\'s drones from the deck housing.', 'Stäng av skeppets drönare från däckhuset.'],
+  // hjärtmaskinen
+  'd.heart.cold': ['An empty cradle of brass and glass. It waits for something you have not yet earned the right to give.', 'En tom vagga av mässing och glas. Den väntar på något du ännu inte har förtjänat rätten att ge.'],
+  'd.heart.n0': ['The Sovereign\'s heart engine is an empty cradle of brass and glass, sized exactly for the Core. Far below, Blackford smokes under the clouds. What will you do?', 'Sovereigns hjärtmaskin är en tom vagga av mässing och glas, gjord exakt för kärnan. Långt nedanför ryker Blackford under molnen. Vad gör du?'],
+  'o.heart.guild': ['Fly the Sovereign home to the Guild.', 'Flyg Sovereign hem till Gillet.'], 'o.heart.conclave': ['Give the Core to the Conclave to put to sleep.', 'Ge kärnan till Konklaven att söva.'],
+  'o.heart.shatter': ['Smash the Core on the engine.', 'Krossa kärnan mot maskinen.'], 'o.heart.keep': ['Keep the Core. Let the ship rust.', 'Behåll kärnan. Låt skeppet rosta.'],
+  'o.heart.people': ['Set the Core in its cradle and give the ship to Tamsin\'s workers.', 'Lägg kärnan i vaggan och ge skeppet till Tamsins arbetare.'], 'o.heart.later': ['Not yet.', 'Inte än.'],
+  // altaret i ruinerna (akt II)
+  'd.altar.vision': ['The altar flares as the Core comes near. For a heartbeat you see a man in a brass mask on the deck of a ship that sails above the clouds, and you hear Silas\'s voice: "The Architect pays in crystal."', 'Altaret flammar upp när kärnan kommer nära. Ett ögonblick ser du en man med mässingsmask på däcket av ett skepp som seglar ovanför molnen, och du hör Silas röst: "Arkitekten betalar i kristall."'],
+  'd.altar.seen': ['The altar hums faintly. Whatever it had to show you, you have seen.', 'Altaret surrar svagt. Vad det än hade att visa dig har du sett.'],
+});
 const TEXT = { en: {}, sv: {} };
 for (const [k, v] of Object.entries(TX)) { TEXT.en[k] = v[0]; TEXT.sv[k] = v[1]; }
 const LANG = { current: 'en' };
@@ -987,6 +1420,7 @@ const AUDIO = (() => {
     shield() { if (!ctx) return; const t = ctx.currentTime; [440, 554, 659, 880].forEach((f, i) => osc('sine', f, t + i * 0.03, 1.2, 0.05, sfx, 0.15)); },
     slow() { if (!ctx) return; const t = ctx.currentTime; const o = osc('triangle', 880, t, 1.0, 0.1, sfx, 0.02); o.frequency.exponentialRampToValueAtTime(110, t + 1.0); for (let i = 0; i < 4; i++) nz(t + i * 0.25, 0.03, 0.1, 'bandpass', 2000, 6); },
     heal() { if (!ctx) return; const t = ctx.currentTime; [523, 784, 1047].forEach((f, i) => osc('sine', f, t + i * 0.1, 0.8, 0.07, sfx, 0.05)); },
+    thunder() { if (!ctx) return; const t = ctx.currentTime + rnd(0.2, 1.2); nz(t, 2.8, 0.22, 'lowpass', 260, 0.7, sfx, 0.02); nz(t + 0.1, 1.2, 0.08, 'lowpass', 900, 0.7, sfx, 0.01); },
     boom() { if (!ctx) return; const t = ctx.currentTime; nz(t, 1.2, 0.5, 'lowpass', 400, 0.7, sfx, 0.01); const o = osc('sine', 80, t, 0.8, 0.5); o.frequency.exponentialRampToValueAtTime(30, t + 0.8); },
     // --- ambiens per zon ---
     setZone(kind) {
@@ -1004,6 +1438,10 @@ const AUDIO = (() => {
         s.connect(fl); fl.connect(g); g.connect(amb); s.start(); lfo.start(); st.ambNodes.push(s, lfo);
       };
       if (kind === 'ruins') { drone([55, 82.4, 110.3], 300, 0.05); wind(0.05, 500); }
+      else if (kind === 'undercity') { drone([36.7, 55], 160, 0.06); wind(0.025, 300); }
+      else if (kind === 'ashworks') { drone([32.7, 49, 65.4], 140, 0.08); wind(0.05, 600); }
+      else if (kind === 'whisperwood') { drone([73.4, 110, 146.8], 420, 0.03); wind(0.06, 1100); }
+      else if (kind === 'skydock') { wind(0.16, 500); wind(0.06, 1600); drone([41.2], 160, 0.03); }
       else if (kind === 'blackford' || kind === 'station') { drone([41.2, 61.7], 180, 0.07); wind(0.04, 900); }
       else { wind(0.09, 700); drone([55], 200, 0.025); }
     },
@@ -1016,6 +1454,10 @@ const AUDIO = (() => {
         else { const f = nz(t, 1.4, 0.035, 'highpass', 3000, 0.6, amb, 0.2); f.frequency.linearRampToValueAtTime(6000, t + 1.2); }
         if (z === 'station' && chance(0.15)) { osc('sine', 523, t, 1.4, 0.03, amb, 0.1); osc('sine', 622, t, 1.4, 0.03, amb, 0.1); }
       } else if (z === 'ruins') { osc('sine', [1047, 1175, 1319, 1568][irnd(0, 3)], t, 2.5, 0.025, amb, 0.02); }
+      else if (z === 'undercity') { const f = rnd(900, 1600); const o = osc('sine', f, t, 0.18, 0.035, amb, 0.001); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.08); if (chance(0.3)) nz(t, 0.6, 0.02, 'lowpass', 500, 1, amb, 0.1); }
+      else if (z === 'ashworks') { for (let i = 0; i < irnd(1, 3); i++) { nz(t + i * 0.42, 0.12, 0.08, 'bandpass', 2400, 4, amb, 0.002); osc('triangle', 220, t + i * 0.42, 0.3, 0.03, amb, 0.002); } if (chance(0.3)) nz(t, 1.6, 0.03, 'lowpass', 300, 0.8, amb, 0.3); }
+      else if (z === 'whisperwood') { const b = rnd(1800, 2600); for (let i = 0; i < irnd(2, 4); i++) { const o = osc('sine', b, t + i * 0.13, 0.1, 0.018, amb, 0.005); o.frequency.exponentialRampToValueAtTime(b * 1.25, t + i * 0.13 + 0.08); } if (chance(0.35)) osc('sine', [440, 554, 659, 740][irnd(0, 3)], t, 3, 0.012, amb, 0.6); }
+      else if (z === 'skydock') { if (chance(0.5)) { const o = osc('sawtooth', 70, t, 0.9, 0.02, amb, 0.2); o.frequency.linearRampToValueAtTime(55, t + 0.9); } else nz(t, 2.2, 0.05, 'bandpass', 700, 0.6, amb, 0.6); }
       else if (chance(0.4)) { for (let i = 0; i < 2; i++) osc('sine', rnd(2600, 3400), t + i * 0.12, 0.08, 0.012, amb); }
     },
     // --- generativ musik: a-moll vals, ett lager mer i strid ---
@@ -1337,7 +1779,7 @@ const ASSETS = (() => {
     const line = (pts, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
     const gearAt = (x, y, r, col) => { g.fillStyle = col; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, rr = (i % 4 < 2) ? r : r * 0.78; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); g.fillStyle = '#1a120c'; g.beginPath(); g.arc(x, y, r * 0.3, 0, 7); g.fill(); };
     const glow = (col, blur = 8) => { g.shadowColor = col; g.shadowBlur = blur; };
-    switch (key) {
+    if (ICON_EXT[key]) ICON_EXT[key](g, { brassG, line, gearAt, glow }); else switch (key) {
       case 'gear': gearAt(32, 32, 24, brassG(8, 8, 56, 56)); break;
       case 'powder': g.fillStyle = '#4a3020'; g.beginPath(); g.ellipse(32, 38, 18, 20, 0, 0, 7); g.fill(); g.fillStyle = '#2a1a10'; g.fillRect(24, 12, 16, 10); line([[22, 20], [42, 20]], 3, '#c59b47'); g.fillStyle = '#111'; for (let i = 0; i < 9; i++) g.fillRect(24 + Math.random() * 16, 48 + Math.random() * 8, 2, 2); break;
       case 'pipe': g.fillStyle = brassG(10, 20, 54, 44); g.fillRect(8, 24, 48, 16); g.fillStyle = '#6e4f1d'; g.fillRect(8, 22, 6, 20); g.fillRect(50, 22, 6, 20); break;
@@ -1432,12 +1874,212 @@ const ASSETS = (() => {
   // föremålsikon för objekt (dialog utan person)
   function objectPortrait(canvas, kind) {
     const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height; const bg = g.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, W); bg.addColorStop(0, '#3a3040'); bg.addColorStop(1, '#100c14'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const k = { boiler: 'pipe', drain: 'key', gate: 'key', depotgate: 'key', control: 'gear', altar: 'core', ledger: 'scroll' }[kind] || 'gear';
+    const k = OBJ_ICON[kind] || { boiler: 'pipe', drain: 'key', gate: 'key', depotgate: 'key', control: 'gear', altar: 'core', ledger: 'scroll' }[kind] || 'gear';
     g.drawImage(icon(k), W * 0.15, H / 2 - W * 0.35, W * 0.7, W * 0.7);
   }
   // parchment som CSS-bakgrund
   try { document.documentElement.style.setProperty('--parch', `url(${parchment().toDataURL('image/jpeg', 0.8)})`); } catch (e) { /* ingen canvas-export */ }
   return { T, MAT, GEO, LOOKS, humanoid, creature, weaponMesh, gearShape, icon, drawIcon, portrait, objectPortrait, signTex, skyTex, bodyMat, C };
+})();
+/* ===================== AKT II: GRAFIK FÖR NYA SAKER ================= */
+// Nya material, varelser (sörja, krypare, mal, törnvarg, ånggolem, vakttorn, drönare, Törndrottningen, Arkitekten) och ikoner.
+(() => {
+  const { T, MAT, GEO, LOOKS, bodyMat, gearShape, C } = ASSETS;
+  const tex = (canvas, rep = 1) => { const t = new THREE.CanvasTexture(canvas); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  // ---------- texturer ----------
+  function grating() {
+    const c = C(128), g = c.getContext('2d'); g.fillStyle = '#2a2a30'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const ox = x * 16 + 8, oy = y * 16 + 8; g.save(); g.translate(ox, oy); g.rotate((x + y) % 2 ? 0.6 : -0.6); g.fillStyle = '#4a4a54'; g.fillRect(-5, -1.5, 10, 3); g.fillStyle = '#6a6a76'; g.fillRect(-5, -1.5, 10, 1); g.restore(); }
+    g.strokeStyle = '#141418'; g.lineWidth = 3; g.strokeRect(1, 1, 126, 126);
+    g.fillStyle = '#8a7a4a'; for (const [x, y] of [[6, 6], [122, 6], [6, 122], [122, 122], [64, 6], [64, 122], [6, 64], [122, 64]]) { g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); }
+    return c;
+  }
+  function lava() {
+    const c = C(128), g = c.getContext('2d'), R = mulberry(41); g.fillStyle = '#ff5a10'; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 60; i++) { const x = R() * 128, y = R() * 128, r = 6 + R() * 16; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, R() < 0.5 ? 'rgba(255,230,120,.9)' : 'rgba(120,20,0,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; for (const dx of [-128, 0, 128]) for (const dy of [-128, 0, 128]) { g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); } }
+    return c;
+  }
+  function wing(col, eye) {
+    const c = C(128), g = c.getContext('2d'); g.clearRect(0, 0, 128, 128);
+    const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, col); gr.addColorStop(1, '#1a1020'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(4, 64); g.bezierCurveTo(20, 0, 110, -10, 124, 40); g.bezierCurveTo(128, 90, 70, 128, 4, 64); g.fill();
+    g.shadowColor = eye; g.shadowBlur = 10; g.fillStyle = eye; g.beginPath(); g.arc(78, 50, 14, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(78, 50, 6, 0, 7); g.fill();
+    g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1.5; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(6, 64); g.lineTo(40 + i * 20, 10 + i * 18); g.stroke(); }
+    return c;
+  }
+  function bark() {
+    const c = C(128), g = c.getContext('2d'), R = mulberry(43); g.fillStyle = '#3a2a20'; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 40; i++) { const x = R() * 128; g.strokeStyle = R() < 0.5 ? 'rgba(20,12,8,.7)' : 'rgba(90,70,50,.5)'; g.lineWidth = 1 + R() * 3; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + (R() - 0.5) * 20, 40, x + (R() - 0.5) * 20, 90, x + (R() - 0.5) * 10, 128); g.stroke(); }
+    return c;
+  }
+  Object.assign(T, { grating: tex(grating()), lava: tex(lava()), bark: tex(bark()), wingMoth: tex(wing('#8a6a9a', '#4deeea')), wingVane: tex(wing('#4a6a8a', '#ffd28a')) });
+  T.wingMoth.wrapS = T.wingMoth.wrapT = THREE.ClampToEdgeWrapping; T.wingVane.wrapS = T.wingVane.wrapT = THREE.ClampToEdgeWrapping;
+  const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o));
+  Object.assign(MAT, {
+    k: M({ map: T.stone, color: 0x7a7a80, roughness: 0.3, metalness: 0.15 }),
+    m: M({ map: T.grating, metalness: 0.6, roughness: 0.45 }),
+    sewer: M({ map: T.brick, color: 0x8a8478 }),
+    molten: M({ map: T.lava, color: 0xffffff, emissive: 0xff5a10, emissiveMap: T.lava, emissiveIntensity: 1.25, roughness: 0.6 }),
+    sludge: M({ map: T.water, color: 0x6aa04a, emissive: 0x2a6a1a, emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.92 }),
+    bark: M({ map: T.bark }),
+    capA: M({ color: 0x7affd8, emissive: 0x2ad8b0, emissiveIntensity: 1.0, roughness: 0.4 }),
+    capB: M({ color: 0xd88aff, emissive: 0xa04ad8, emissiveIntensity: 1.0, roughness: 0.4 }),
+    stem: M({ color: 0xd8d0c0, roughness: 0.9 }),
+    bloom: M({ color: 0xff8ad8, emissive: 0xd84a9a, emissiveIntensity: 0.8 }),
+    soot: M({ color: 0x2a2624, roughness: 1 }),
+    hull: M({ map: T.wood, color: 0x8a6a4a }),
+  });
+  T.lava.repeat.set(0.5, 0.5); MAT.u.emissiveIntensity = 0.24;
+  MAT.capA.emissiveIntensity = 0.55; MAT.capB.emissiveIntensity = 0.55;
+  Object.assign(LOOKS, {
+    mudlark: { coat: '#3a3428', pants: '#2a2418', skin: '#b89070', hat: 'cap', hatC: '#2a2a1a' },
+    mott: { coat: '#5a2a4a', pants: '#2a1a20', skin: '#c8a080', hat: 'top', hatC: '#2a1a1a', wide: 1.3, trim: '#c59b47' },
+    wick: { coat: '#3a3a4a', pants: '#2a2a30', skin: '#e0c0a0', hat: 'wide', hatC: '#1a1a22', small: 0.92 },
+    tamsin: { coat: '#6a3a1a', pants: '#3a2a1a', skin: '#a87050', hat: 'cap', hatC: '#3a2a1a', apron: '#3a3028', hair: '#2a1a10' },
+    worker: { coat: '#4a4038', pants: '#2a2420', skin: '#c89878', hat: 'cap', hatC: '#2a2420', apron: '#2a2420' },
+    worker2: { coat: '#4a4038', pants: '#2a2420', skin: '#e8c0a0', hat: 'none', hair: '#b86a2a', apron: '#2a2420' },
+    bramble: { coat: '#3a4a2a', pants: '#2a3a1a', skin: '#c8a888', hat: 'hood', hatC: '#2a3a1a', robe: true, glow: 0x7aff8a },
+    marine: { coat: '#2a3a5a', pants: '#1a2030', skin: '#d0a080', hat: 'helmet', trim: '#c59b47' },
+  });
+  const baseCreature = ASSETS.creature;
+  const glowMat = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const halo = (c, s) => { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); h.scale.setScalar(s); return h; };
+  const NEW = {
+    slime: (s = 0.9, queen = false) => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const mat = M({ color: queen ? 0xb07aff : 0x7affc8, emissive: queen ? 0x5a2aa0 : 0x1a8a6a, emissiveIntensity: 0.5, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.78 });
+      const blob = new THREE.Mesh(GEO.sphere, mat); blob.scale.set(0.95 * s, 0.75 * s, 0.95 * s); blob.position.y = 0.33 * s; rig.add(blob);
+      const core = new THREE.Mesh(GEO.oct, glowMat(queen ? 0xe8c8ff : 0xc8fff0)); core.scale.setScalar(0.22 * s); core.position.y = 0.35 * s; rig.add(core);
+      for (const x of [-1, 1]) { const e = new THREE.Mesh(GEO.sphere, glowMat(0x101018)); e.scale.setScalar(0.09 * s); e.position.set(x * 0.15 * s, 0.5 * s, 0.38 * s); rig.add(e); }
+      if (queen) for (let i = 0; i < 6; i++) { const cr = new THREE.Mesh(GEO.oct, MAT.crystal); const a = i / 6 * Math.PI * 2; cr.scale.set(0.1 * s, 0.3 * s, 0.1 * s); cr.position.set(Math.cos(a) * 0.3 * s, 0.75 * s, Math.sin(a) * 0.3 * s); cr.rotation.set(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4); rig.add(cr); }
+      return { group: g, rig, legs: [], mats: [mat], height: 0.8 * s + 0.2, heavy: queen, tick(dt, an, moving) { const k = Math.sin(an.bob * (moving ? 9 : 3)) * (moving ? 0.12 : 0.05); blob.scale.set((0.95 + k) * s, (0.75 - k) * s, (0.95 + k) * s); core.rotation.y += dt * 1.5; } };
+    },
+    crawler: () => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const shell = bodyMat('#3a4a2a', { roughness: 0.35, metalness: 0.2 }), dark = bodyMat('#1a2018'), legs = [];
+      for (let i = 0; i < 3; i++) { const seg = new THREE.Mesh(GEO.sphere, shell); seg.scale.set(0.42 - i * 0.06, 0.26, 0.38); seg.position.set(0, 0.3, 0.25 - i * 0.3); rig.add(seg); }
+      for (const x of [-1, 1]) { const p = new THREE.Mesh(GEO.cone, dark); p.scale.set(0.07, 0.35, 0.07); p.rotation.x = Math.PI / 2; p.rotation.z = x * 0.35; p.position.set(x * 0.13, 0.28, 0.55); rig.add(p); const e = new THREE.Mesh(GEO.sphere, glowMat(0xd8ff4a)); e.scale.setScalar(0.05); e.position.set(x * 0.08, 0.4, 0.42); rig.add(e); }
+      for (let i = 0; i < 6; i++) { const side = i < 3 ? -1 : 1, k = i % 3; const leg = new THREE.Group(); leg.position.set(side * 0.18, 0.3, 0.25 - k * 0.28); leg.rotation.z = side * 0.9; const m = new THREE.Mesh(GEO.box, dark); m.scale.set(0.04, 0.4, 0.04); m.position.y = -0.18; leg.add(m); rig.add(leg); legs.push(leg); }
+      return { group: g, rig, legs, mats: [shell], height: 0.6 };
+    },
+    moth: () => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const fur = bodyMat('#5a4a6a', { roughness: 1 }), wm = new THREE.MeshStandardMaterial({ map: T.wingMoth, transparent: true, side: THREE.DoubleSide, emissive: 0x4deeea, emissiveMap: T.wingMoth, emissiveIntensity: 0.35, alphaTest: 0.1 });
+      const body = new THREE.Mesh(GEO.sphere, fur); body.scale.set(0.24, 0.24, 0.6); body.position.y = 1.1; rig.add(body);
+      const head = new THREE.Mesh(GEO.sphere, fur); head.scale.setScalar(0.2); head.position.set(0, 1.12, 0.34); rig.add(head);
+      for (const x of [-1, 1]) { const e = new THREE.Mesh(GEO.sphere, glowMat(0x9ff8ff)); e.scale.setScalar(0.07); e.position.set(x * 0.07, 1.16, 0.42); rig.add(e); }
+      const wings = [];
+      for (const x of [-1, 1]) for (const z of [0, 1]) { const piv = new THREE.Group(); piv.position.set(x * 0.08, 1.15, 0.1 - z * 0.32); const w = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), wm); w.rotation.x = -Math.PI / 2; w.position.x = x * 0.45; w.scale.set(x, z ? 0.75 : 1, 1); piv.add(w); rig.add(piv); wings.push([piv, x]); }
+      const hl = halo(0x4deeea, 1.2); hl.position.set(0, 1.1, 0); rig.add(hl);
+      return { group: g, rig, legs: [], mats: [fur, wm], height: 1.4, floaty: true, tick(dt, an) { const f = Math.sin(an.bob * 14) * 0.7; for (const [p, x] of wings) p.rotation.z = x * f; } };
+    },
+    briarwolf: () => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const wood = bodyMat('#4a3424', { roughness: 0.9 }), leaf = bodyMat('#3a6a2a'), legs = [];
+      const body = new THREE.Mesh(GEO.sphere, wood); body.scale.set(0.42, 0.38, 0.85); body.position.y = 0.55; rig.add(body);
+      const head = new THREE.Mesh(GEO.cone, wood); head.scale.set(0.3, 0.5, 0.3); head.rotation.x = Math.PI / 2; head.position.set(0, 0.66, 0.6); rig.add(head);
+      for (const x of [-1, 1]) { const e = new THREE.Mesh(GEO.sphere, glowMat(0x9aff4a)); e.scale.setScalar(0.06); e.position.set(x * 0.09, 0.74, 0.62); rig.add(e); const ear = new THREE.Mesh(GEO.cone, leaf); ear.scale.set(0.08, 0.18, 0.06); ear.position.set(x * 0.1, 0.86, 0.46); rig.add(ear); }
+      for (let i = 0; i < 7; i++) { const t = new THREE.Mesh(GEO.cone, i % 2 ? leaf : bodyMat('#2a1a10')); t.scale.set(0.07, 0.28, 0.07); t.position.set((i % 2 - 0.5) * 0.12, 0.86 - Math.abs(i - 3) * 0.02, 0.35 - i * 0.12); t.rotation.x = -0.5; rig.add(t); }
+      const tail = new THREE.Mesh(GEO.cone, leaf); tail.scale.set(0.12, 0.5, 0.12); tail.rotation.x = -2.2; tail.position.set(0, 0.62, -0.78); rig.add(tail);
+      for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const leg = new THREE.Group(); leg.position.set(x * 0.2, 0.45, z * 0.38); const m = new THREE.Mesh(GEO.box, wood); m.scale.set(0.09, 0.45, 0.09); m.position.y = -0.2; leg.add(m); rig.add(leg); legs.push(leg); }
+      return { group: g, rig, legs, mats: [wood, leaf], height: 1.0 };
+    },
+    golem: (big = false) => {
+      const s = big ? 1.35 : 1, g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const iron = bodyMat('#3a3634', { metalness: 0.7, roughness: 0.45 }), brass = bodyMat('#9a7a3a', { metalness: 0.8, roughness: 0.3 }), fire = M({ color: 0xffa040, emissive: 0xff6a10, emissiveIntensity: 1.6 });
+      const torso = new THREE.Mesh(GEO.cyl, iron); torso.scale.set(0.95 * s, 0.95 * s, 0.8 * s); torso.position.y = 1.2 * s; rig.add(torso);
+      const grate = new THREE.Mesh(GEO.box, fire); grate.scale.set(0.42 * s, 0.26 * s, 0.05); grate.position.set(0, 1.12 * s, 0.4 * s); rig.add(grate);
+      for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(GEO.box, iron); b.scale.set(0.46 * s, 0.03 * s, 0.06); b.position.set(0, (1.03 + i * 0.09) * s, 0.42 * s); rig.add(b); }
+      for (const y of [0.78, 1.62]) { const band = new THREE.Mesh(GEO.cyl, brass); band.scale.set(0.98 * s, 0.07 * s, 0.83 * s); band.position.y = y * s; rig.add(band); }
+      const stack = new THREE.Mesh(GEO.cyl, iron); stack.scale.set(0.2 * s, 0.7 * s, 0.2 * s); stack.position.set(0.22 * s, 1.95 * s, -0.25 * s); rig.add(stack);
+      let head;
+      if (big) {
+        const dome = new THREE.Mesh(GEO.sphere, new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.3 })); dome.scale.setScalar(0.62 * s); dome.position.set(0, 1.85 * s, 0.12 * s); rig.add(dome);
+        const face = new THREE.Mesh(GEO.sphere, bodyMat('#b07a5a')); face.scale.set(0.26 * s, 0.3 * s, 0.26 * s); face.position.copy(dome.position); rig.add(face); head = face;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.31 * s, 0.04 * s, 6, 18), brass); rim.rotation.x = Math.PI / 2; rim.position.set(0, 1.62 * s, 0.12 * s); rig.add(rim);
+      } else { head = new THREE.Mesh(GEO.box, brass); head.scale.set(0.4, 0.3, 0.36); head.position.y = 1.85; rig.add(head); const e = new THREE.Mesh(GEO.box, glowMat(0xff7a2a)); e.scale.set(0.28, 0.06, 0.02); e.position.set(0, 1.87, 0.19); rig.add(e); }
+      const legs = []; for (const x of [-1, 1]) { const leg = new THREE.Group(); leg.position.set(x * 0.3 * s, 0.72 * s, 0); const m = new THREE.Mesh(GEO.cyl, iron); m.scale.set(0.3 * s, 0.72 * s, 0.3 * s); m.position.y = -0.36 * s; leg.add(m); const foot = new THREE.Mesh(GEO.box, brass); foot.scale.set(0.36 * s, 0.14 * s, 0.46 * s); foot.position.set(0, -0.68 * s, 0.06 * s); leg.add(foot); rig.add(leg); legs.push(leg); }
+      const armL = new THREE.Group(), armR = new THREE.Group(); armL.position.set(-0.62 * s, 1.5 * s, 0); armR.position.set(0.62 * s, 1.5 * s, 0);
+      for (const arm of [armL, armR]) { const m = new THREE.Mesh(GEO.cyl, brass); m.scale.set(0.22 * s, 0.75 * s, 0.22 * s); m.position.y = -0.35 * s; arm.add(m); const fist = new THREE.Mesh(GEO.sphere, iron); fist.scale.setScalar(0.36 * s); fist.position.y = -0.8 * s; arm.add(fist); rig.add(arm); }
+      let acc = 0;
+      return { group: g, rig, legs, armL, armR, mats: [iron, brass], height: 2.1 * s, heavy: true, tick(dt, an, moving, a) { fire.emissiveIntensity = 1.3 + Math.sin(an.bob * 7) * 0.3; acc -= dt; if (acc <= 0 && !a.dead && typeof PARTICLES !== 'undefined') { acc = 0.35; const p = new THREE.Vector3(0.22 * s, 2.35 * s, -0.25 * s).applyEuler(g.rotation).add(g.position); PARTICLES.emit({ x: p.x, y: p.y, z: p.z, vx: rnd(-0.1, 0.1), vy: rnd(0.5, 0.9), life: 2.2, size: 0.25, size1: 0.9, color: 0x4a4448, alpha: 0.5, drag: 0.2 }); } } };
+    },
+    turret: () => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const iron = bodyMat('#2a2a32', { metalness: 0.7, roughness: 0.4 }), brass = bodyMat('#9a7a3a', { metalness: 0.8, roughness: 0.3 });
+      for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(GEO.box, iron); const a = i / 3 * Math.PI * 2; l.scale.set(0.08, 0.7, 0.08); l.position.set(Math.cos(a) * 0.22, 0.3, Math.sin(a) * 0.22); l.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); rig.add(l); }
+      const base = new THREE.Mesh(GEO.cyl, brass); base.scale.set(0.5, 0.2, 0.5); base.position.y = 0.7; rig.add(base);
+      const head = new THREE.Group(); head.position.y = 0.95; rig.add(head);
+      const dome = new THREE.Mesh(GEO.sphere, iron); dome.scale.set(0.6, 0.45, 0.6); head.add(dome);
+      for (const x of [-1, 1]) { const b = new THREE.Mesh(GEO.cyl, iron); b.scale.set(0.08, 0.6, 0.08); b.rotation.x = Math.PI / 2; b.position.set(x * 0.12, 0, 0.45); head.add(b); }
+      const eye = new THREE.Mesh(GEO.sphere, glowMat(0xff3a2a)); eye.scale.setScalar(0.12); eye.position.set(0, 0.1, 0.27); head.add(eye);
+      return { group: g, rig, legs: [], mats: [iron, brass], height: 1.3, heavy: false, tick(dt, an) { head.rotation.y = Math.sin(an.bob * 0.8) * 0.25; eye.material.color.setHSL(0.0, 1, 0.45 + Math.sin(an.bob * 6) * 0.15); } };
+    },
+    drone: () => {
+      const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
+      const brass = bodyMat('#a8843a', { metalness: 0.8, roughness: 0.3 }), iron = bodyMat('#2a2a32', { metalness: 0.6, roughness: 0.4 });
+      const body = new THREE.Mesh(GEO.sphere, brass); body.scale.set(0.5, 0.36, 0.5); body.position.y = 1.2; rig.add(body);
+      const lens = new THREE.Mesh(GEO.sphere, glowMat(0xff5a3a)); lens.scale.setScalar(0.14); lens.position.set(0, 1.18, 0.24); rig.add(lens);
+      const gun = new THREE.Mesh(GEO.cyl, iron); gun.scale.set(0.06, 0.4, 0.06); gun.rotation.x = Math.PI / 2; gun.position.set(0, 1.0, 0.25); rig.add(gun);
+      const rotors = [];
+      for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const arm = new THREE.Mesh(GEO.box, iron); arm.scale.set(0.04, 0.04, 0.5); arm.position.set(x * 0.25, 1.3, z * 0.25); arm.rotation.y = Math.atan2(x, z); rig.add(arm); const rot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.01, 10), new THREE.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.35, depthWrite: false })); rot.position.set(x * 0.42, 1.38, z * 0.42); rig.add(rot); rotors.push(rot); }
+      return { group: g, rig, legs: [], mats: [brass, iron], height: 1.5, floaty: true, tick(dt, an) { for (const r of rotors) r.rotation.y += dt * 40; } };
+    },
+    thornqueen: () => {
+      const h = ASSETS.humanoid({ coat: '#2a3a1a', pants: '#2a3a1a', skin: '#7a9a5a', hat: 'none', robe: true, glow: 0xd07aff, hair: '#3a5a2a' });
+      h.rig.scale.setScalar(1.55); h.height = 1.5 * 1.55;
+      const thorn = bodyMat('#2a1a10'), leaf = bodyMat('#3a7a2a'), heart = M({ color: 0xe0a0ff, emissive: 0xa04ad8, emissiveIntensity: 1.4 });
+      for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(GEO.cone, thorn); const a = i / 9 * Math.PI * 2; t.scale.set(0.05, 0.22, 0.05); t.position.set(Math.cos(a) * 0.13, 0.2, Math.sin(a) * 0.13); t.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); h.head.add(t); }
+      const hc = new THREE.Mesh(GEO.oct, heart); hc.scale.setScalar(0.14); hc.position.set(0, 0.86, 0.17); h.rig.add(hc);
+      for (let i = 0; i < 6; i++) { const v = new THREE.Mesh(new THREE.TorusGeometry(0.22 + i * 0.015, 0.018, 5, 12, Math.PI * 1.3), leaf); v.position.y = 0.3 + i * 0.12; v.rotation.set(Math.PI / 2 + (i % 2 ? 0.3 : -0.3), 0, i * 1.1); h.rig.add(v); }
+      for (const s of [-1, 1]) { const b = new THREE.Mesh(GEO.cone, leaf); b.scale.set(0.16, 0.5, 0.1); b.position.set(s * 0.32, 1.12, -0.05); b.rotation.z = -s * 0.6; h.rig.add(b); }
+      h.mats.push(heart); const bt = h.tick; h.tick = (dt, an) => { heart.emissiveIntensity = 1.1 + Math.sin(an.bob * 3) * 0.4; hc.rotation.y += dt; };
+      return h;
+    },
+    architect: () => {
+      const h = ASSETS.humanoid({ coat: '#2a2a3a', pants: '#1a1a24', skin: '#d8c0a8', hat: 'top', hatC: '#14141c', trim: '#c59b47', glow: 0x4deeea, hair: '#8a8a9a' });
+      h.rig.scale.setScalar(1.18); h.height = 1.5 * 1.18;
+      const brass = bodyMat('#c59b47', { metalness: 0.85, roughness: 0.25 }), pane = new THREE.MeshStandardMaterial({ map: T.wingVane, transparent: true, side: THREE.DoubleSide, emissive: 0x4deeea, emissiveIntensity: 0.6, alphaTest: 0.1 });
+      const mask = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8, -Math.PI / 2, Math.PI, 0, Math.PI / 1.6), brass); mask.scale.set(0.29, 0.3, 0.29); mask.position.set(0, 0.0, 0.02); h.head.add(mask);
+      const pack = new THREE.Mesh(GEO.box, brass); pack.scale.set(0.34, 0.4, 0.16); pack.position.set(0, 0.92, -0.22); h.rig.add(pack);
+      const wings = [];
+      for (const s of [-1, 1]) {
+        const piv = new THREE.Group(); piv.position.set(s * 0.12, 1.05, -0.28); h.rig.add(piv);
+        for (let k = 0; k < 4; k++) { const rib = new THREE.Mesh(GEO.box, brass); rib.scale.set(0.03, 0.03, 0.8); rib.position.set(s * 0.32, 0.12 + k * 0.06, 0); rib.rotation.set(0, s * (0.9 + k * 0.25), 0.4 - k * 0.25); piv.add(rib); }
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.7), pane); w.position.set(s * 0.5, 0.2, -0.05); w.rotation.set(0, s * 0.3, s * 0.25); w.scale.x = s; piv.add(w); wings.push([piv, s]);
+      }
+      const core = new THREE.Mesh(GEO.oct, MAT.crystal); core.scale.setScalar(0.12); core.position.set(0, 0.95, -0.32); h.rig.add(core);
+      h.mats.push(brass); h.wings = wings;
+      h.tick = (dt, an) => { const f = Math.sin(an.bob * 1.6) * 0.18; for (const [p, s] of wings) p.rotation.y = s * (0.2 + f); core.rotation.y += dt * 2; };
+      return h;
+    },
+  };
+  ASSETS.CREATURES = ['rat', 'hound', 'wisp', 'automaton', 'colossus', 'spiderbot', 'slime', 'slimelet', 'slimequeen', 'crawler', 'moth', 'briarwolf', 'golem', 'foreman', 'turret', 'drone', 'thornqueen', 'architect'];
+  ASSETS.creature = (look) => {
+    if (look === 'slime') return NEW.slime(0.9); if (look === 'slimelet') return NEW.slime(0.5); if (look === 'slimequeen') return NEW.slime(1.7, true);
+    if (look === 'foreman') return NEW.golem(true); if (NEW[look]) return NEW[look]();
+    return baseCreature(look);
+  };
+  // ---------- ikoner ----------
+  Object.assign(ICON_EXT, {
+    sabre: (g, { line }) => { g.strokeStyle = '#d8dce8'; g.lineWidth = 4; g.beginPath(); g.moveTo(14, 54); g.quadraticCurveTo(30, 18, 54, 8); g.stroke(); line([[12, 46], [24, 56]], 4, '#c59b47'); },
+    thornblade: (g, { line, glow }) => { line([[12, 56], [50, 12]], 4, '#3a2a1a'); g.fillStyle = '#3a7a2a'; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(18 + i * 6, 48 - i * 6); g.lineTo(22 + i * 6, 40 - i * 6); g.lineTo(26 + i * 6, 46 - i * 6); g.fill(); } glow('#a77bff', 10); g.fillStyle = '#d0a0ff'; g.beginPath(); g.arc(14, 54, 4, 0, 7); g.fill(); },
+    flamer: (g, { brassG, line, glow }) => { g.fillStyle = brassG(8, 24, 40, 50); g.beginPath(); g.roundRect(8, 24, 26, 24, 6); g.fill(); line([[34, 34], [52, 30]], 6, '#3a3a44'); glow('#ff8a2a', 12); g.fillStyle = '#ffb04a'; g.beginPath(); g.moveTo(52, 22); g.quadraticCurveTo(64, 30, 52, 40); g.quadraticCurveTo(58, 30, 52, 22); g.fill(); },
+    arcrifle: (g, { line, glow }) => { line([[6, 46], [58, 20]], 6, '#3a3a44'); line([[6, 48], [24, 40]], 9, '#4a3020'); glow('#4deeea', 10); line([[30, 26], [36, 34], [42, 22], [48, 30]], 2, '#9ff8ff'); },
+    stormstaff: (g, { line, glow }) => { line([[16, 58], [44, 16]], 4, '#3a2a40'); glow('#7fb9ff', 14); g.fillStyle = '#bfe0ff'; g.beginPath(); g.arc(46, 12, 9, 0, 7); g.fill(); line([[46, 12], [56, 4]], 2, '#fff'); line([[46, 12], [58, 18]], 2, '#fff'); },
+    marinecoat: (g, { line }) => { g.fillStyle = '#2a3a5a'; g.beginPath(); g.moveTo(20, 8); g.lineTo(44, 8); g.lineTo(52, 58); g.lineTo(12, 58); g.fill(); for (let i = 0; i < 4; i++) { g.fillStyle = '#c59b47'; g.beginPath(); g.arc(28, 18 + i * 10, 2.5, 0, 7); g.fill(); g.beginPath(); g.arc(36, 18 + i * 10, 2.5, 0, 7); g.fill(); } line([[20, 10], [16, 18]], 4, '#c59b47'); line([[44, 10], [48, 18]], 4, '#c59b47'); },
+    thornmail: (g, { glow }) => { g.fillStyle = '#2a4a1a'; g.beginPath(); g.moveTo(14, 10); g.lineTo(50, 10); g.lineTo(46, 54); g.quadraticCurveTo(32, 60, 18, 54); g.fill(); g.fillStyle = '#4a8a3a'; for (let y = 16; y < 52; y += 8) for (let x = 18; x < 48; x += 8) { g.beginPath(); g.ellipse(x, y, 4, 3, 0.5, 0, 7); g.fill(); } glow('#d07aff', 10); g.fillStyle = '#e0a0ff'; g.beginPath(); g.arc(32, 30, 4, 0, 7); g.fill(); },
+    plate: (g, { brassG, gearAt }) => { g.fillStyle = '#4a4648'; g.beginPath(); g.moveTo(12, 10); g.lineTo(52, 10); g.lineTo(48, 56); g.lineTo(16, 56); g.fill(); g.fillStyle = brassG(10, 10, 54, 54); g.fillRect(12, 10, 40, 6); g.fillRect(16, 50, 32, 6); gearAt(32, 32, 9, '#ff7a2a'); },
+    antidote: (g, { glow }) => { g.fillStyle = '#c8c8d8'; g.fillRect(27, 6, 10, 12); g.fillStyle = '#5a3a2a'; g.fillRect(26, 4, 12, 5); glow('#9aff6a', 10); g.fillStyle = '#7ad84a'; g.beginPath(); g.moveTo(20, 20); g.lineTo(44, 20); g.lineTo(50, 58); g.lineTo(14, 58); g.fill(); g.shadowBlur = 0; g.fillStyle = '#fff'; g.fillRect(29, 34, 6, 18); g.fillRect(23, 40, 18, 6); },
+    bomb: (g, { brassG, line, glow, gearAt }) => { g.fillStyle = '#2a2a32'; g.beginPath(); g.arc(30, 38, 20, 0, 7); g.fill(); g.fillStyle = brassG(10, 20, 50, 60); g.fillRect(24, 14, 12, 8); gearAt(30, 38, 8, brassG(22, 30, 38, 46)); line([[34, 14], [42, 6]], 2, '#8a6a3a'); glow('#ffb04a', 10); g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(44, 6, 4, 0, 7); g.fill(); },
+    fuel: (g, { brassG }) => { g.fillStyle = '#7a2a1a'; g.beginPath(); g.roundRect(16, 14, 32, 44, 5); g.fill(); g.fillStyle = brassG(16, 8, 48, 18); g.fillRect(24, 6, 16, 10); g.fillStyle = '#ffb04a'; g.beginPath(); g.moveTo(32, 26); g.quadraticCurveTo(42, 40, 32, 48); g.quadraticCurveTo(22, 40, 32, 26); g.fill(); },
+    journal: (g) => { g.fillStyle = '#2a1a30'; g.fillRect(12, 8, 40, 48); g.fillStyle = '#e9d9b2'; g.fillRect(48, 10, 4, 44); g.strokeStyle = '#a77bff'; g.lineWidth = 2; g.strokeRect(18, 14, 26, 36); g.fillStyle = '#c59b47'; g.fillRect(20, 28, 22, 3); },
+    pass: (g, { brassG, gearAt }) => { g.fillStyle = brassG(8, 14, 56, 50); g.beginPath(); g.roundRect(8, 16, 48, 32, 5); g.fill(); g.fillStyle = '#4a3a1a'; g.fillRect(14, 24, 20, 3); g.fillRect(14, 32, 16, 3); gearAt(44, 32, 8, '#6e4f1d'); },
+    lantern: (g, { line, glow }) => { line([[24, 10], [32, 4], [40, 10]], 3, '#c8c8d0'); g.fillStyle = '#c8c8d0'; g.fillRect(20, 10, 24, 6); g.fillRect(20, 50, 24, 6); glow('#4a9aff', 12); g.fillStyle = '#7ab8ff'; g.fillRect(22, 16, 20, 34); g.shadowBlur = 0; line([[22, 16], [22, 50]], 2, '#c8c8d0'); line([[42, 16], [42, 50]], 2, '#c8c8d0'); },
+    seed: (g, { glow }) => { glow('#8aff6a', 14); g.fillStyle = '#5ad84a'; g.beginPath(); g.ellipse(32, 36, 14, 18, 0.3, 0, 7); g.fill(); g.fillStyle = '#c8ffb0'; g.beginPath(); g.ellipse(28, 30, 4, 7, 0.3, 0, 7); g.fill(); g.strokeStyle = '#3a7a2a'; g.lineWidth = 3; g.beginPath(); g.moveTo(36, 18); g.quadraticCurveTo(44, 8, 52, 10); g.stroke(); },
+    ember: (g, { glow }) => { glow('#ff7a2a', 14); g.fillStyle = '#ffb04a'; g.beginPath(); g.moveTo(10, 54); g.lineTo(54, 10); g.lineTo(44, 30); g.lineTo(56, 26); g.lineTo(22, 58); g.lineTo(28, 40); g.closePath(); g.fill(); },
+    vines: (g, { glow }) => { g.strokeStyle = '#5aa83a'; g.lineWidth = 4; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(12 + i * 16, 60); g.bezierCurveTo(4 + i * 16, 40, 28 + i * 16, 30, 16 + i * 16, 8); g.stroke(); } glow('#9aff6a', 8); g.fillStyle = '#9aff6a'; for (const [x, y] of [[14, 30], [34, 22], [46, 40]]) { g.beginPath(); g.ellipse(x, y, 6, 3, 0.6, 0, 7); g.fill(); } },
+  });
 })();
 
 /* ============================== WORLD =============================== */
@@ -1534,8 +2176,8 @@ function boxUV(w, h, d, scale = 2) {
   return g;
 }
 
-const TALL = new Set(['#', 'B', 'T', 'W', 'R', 'P', 'S', 'G', 'D']);
-const FLOORS = ['.', ':', ',', '_', '=', 'u'];
+const TALL = new Set(['#', 'B', 'T', 'W', 'R', 'P', 'S', 'G', 'D', 'Y', 'A', 'N', 'h']);
+const FLOORS = ['.', ':', ',', '_', '=', 'u', 'k', 'm'];
 const WORLD = {
   id: '', def: null, W: 0, H: 0, grid: [], blockedCells: null, group: null, buildings: [], lightSrc: [], emitters: [], spinners: [], signs: [], interact: new Map(),
   chests: [], pickups: [], objects: [], exits: [], exitMarks: [], waterTex: null,
@@ -1553,7 +2195,7 @@ const WORLD = {
   floorAt(c, r) { const ch = this.ch(c, r); return FLOORS.includes(ch) ? ch : this.floorFor(ch); },
   floorFor(ch) {
     const base = this.def.base;
-    return { '.': '.', ':': ':', ',': ',', '_': '_', '=': '=', u: 'u', r: base === 'u' ? 'u' : '.', E: base === 'u' ? 'u' : ':', T: '.', W: this.id === 'station' ? '=' : ':', F: ':', '~': null, '0': null, R: 'u', g: 'u', '%': ':', K: ':' }[ch] ?? base;
+    return { '.': '.', ':': ':', ',': ',', '_': '_', '=': '=', u: 'u', r: base === 'u' ? 'u' : '.', E: base === 'u' ? 'u' : ':', T: '.', W: this.id === 'station' ? '=' : ':', F: ':', '~': null, '0': null, R: 'u', g: 'u', '%': ':', K: ':', '^': null, o: null }[ch] ?? base;
   },
   // A* med 8 riktningar utan att skära hörn; occ = upptagna rutor
   path(c0, r0, c1, r1, occ = null, maxN = 4000) {
@@ -1596,7 +2238,7 @@ const WORLD = {
     const G = this.group = new THREE.Group(); scene.add(G);
     const batch = makeBatch(G), R = mulberry(id.length * 977 + 13), A = ASSETS, M = A.MAT, GE = A.GEO, col = new THREE.Color();
     scene.fog.color.set(def.fog); scene.fog.density = def.fogD * 0.42;
-    const depth = def.dark ? 4 : 1.2;
+    const depth = def.floorDepth || (def.dark ? 4 : 1.2);
     for (let r = 0; r < this.H; r++) for (let c = 0; c < this.W; c++) {
       const ch = this.ch(c, r);
       if (!FLOORS.includes(ch) && !['r', 'E'].includes(ch)) this.blockedCells[r * this.W + c] = 1;
@@ -1606,9 +2248,9 @@ const WORLD = {
       switch (ch) {
         case '~': batch.add(GE.box, M.stone, c, -1.2, r, 1, 1, 1, 0, 0, 0, null, false); batch.add(GE.box, M.water, c, -0.2, r, 1, 0.02, 1, 0, 0, 0, null, false); break;
         case 'T': {
-          const h = 1 + R() * 0.8, dead = def.dark || R() < 0.15;
+          const ts = def.treeScale || 1, h = (1 + R() * 0.8) * ts, dead = def.dark || def.deadTrees || R() < 0.15;
           batch.add(GE.cyl, M.trunk, c, h / 2, r, 0.22, h, 0.22, (R() - 0.5) * 0.2, rot, (R() - 0.5) * 0.2);
-          if (!dead) for (let k = 0; k < 3; k++) { const s = 1 + R() * 0.7; col.setHSL(0.18 + R() * 0.12, 0.3 + R() * 0.2, 0.18 + R() * 0.1); batch.add(GE.ico, M.leaf, c + (R() - 0.5) * 0.5, h + 0.3 + k * 0.45, r + (R() - 0.5) * 0.5, s, s * 0.8, s, R(), R() * 6, R(), col.clone()); }
+          if (!dead) for (let k = 0; k < 3; k++) { const s = (1 + R() * 0.7) * ts, lf = def.leaf; col.setHSL(lf ? lf[0] + R() * lf[1] : 0.18 + R() * 0.12, lf ? lf[2] : 0.3 + R() * 0.2, (lf ? lf[3] : 0.18) + R() * 0.1); batch.add(GE.ico, M.leaf, c + (R() - 0.5) * 0.5 * ts, h + (0.3 + k * 0.45) * ts, r + (R() - 0.5) * 0.5, s, s * 0.8, s, R(), R() * 6, R(), col.clone()); }
           else for (let k = 0; k < 3; k++) batch.add(GE.cyl, M.trunk, c, h + 0.2, r, 0.06, 0.9, 0.06, (R() - 0.5) * 1.6, R() * 6, (R() - 0.5) * 1.6);
           break;
         }
@@ -1639,7 +2281,7 @@ const WORLD = {
           this.lightSrc.push({ x: c, y: 1, z: r, color: 0x4deeea, int: 6, kind: 'crystal' }); this.emitters.push({ kind: 'mote', x: c, y: 0.8, z: r, rate: 1.5, acc: 0 }); break;
         case 'r': for (let k = 0; k < 3; k++) { const s = 0.12 + R() * 0.18; batch.add(GE.ico, M.rock, c + (R() - 0.5) * 0.7, s * 0.3, r + (R() - 0.5) * 0.7, s, s * 0.7, s, R(), R(), R()); } break;
         case '#': {
-          const isRuin = def.dark, h = isRuin ? 1.6 : 2.4; batch.add(GE.box, isRuin ? M.stone : M.wall, c, h / 2, r, 1, h, 1);
+          const isRuin = def.dark, h = def.wallH || (isRuin ? 1.6 : 2.4); batch.add(GE.box, def.wallMat ? M[def.wallMat] : isRuin ? M.stone : M.wall, c, h / 2, r, 1, h, 1);
           batch.add(GE.box, M.stone, c, h + 0.1, r, 1.08, 0.2, 1.08); if (!isRuin && (c + r) % 2 === 0) batch.add(GE.box, M.stone, c, h + 0.35, r, 0.5, 0.3, 0.5); break;
         }
         case '%': {
@@ -1652,14 +2294,15 @@ const WORLD = {
           const m = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.42, 3), M.exit); m.rotation.x = -Math.PI / 2; m.position.set(c, 0.03, r);
           const ang = c === 0 ? Math.PI : c === this.W - 1 ? 0 : r === this.H - 1 ? -Math.PI / 2 : Math.PI / 2; m.rotation.z = -ang; G.add(m); this.exitMarks.push(m); break;
         }
-        default: break;
+        default: if (this.tileExtra) this.tileExtra(ch, c, r, batch, R, G); break;
       }
     }
     // specialbyggen
     if (id === 'blackford') this.monument(G, 18, 14);
     if (id === 'crash') this.balloon(G);
     if (id === 'station') this.locomotive(G);
-    if (def.dark) { const ab = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x0a0814 })); ab.rotation.x = -Math.PI / 2; ab.position.set(this.W / 2, -9, this.H / 2); G.add(ab); for (let i = 0; i < 40; i++) this.emitters.push({ kind: 'abyss', x: R() * this.W, y: -6, z: R() * this.H, rate: 0.15, acc: R() }); }
+    if (this.zoneExtra) this.zoneExtra(G, id, def, R, batch);
+    if (def.ground === 'none' || def.ground === 'clouds') { /* zoneExtra */ } else if (def.dark) { const ab = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x0a0814 })); ab.rotation.x = -Math.PI / 2; ab.position.set(this.W / 2, -9, this.H / 2); G.add(ab); for (let i = 0; i < 40; i++) this.emitters.push({ kind: 'abyss', x: R() * this.W, y: -6, z: R() * this.H, rate: 0.15, acc: R() }); }
     else { const gr = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ map: ASSETS.T.grass, color: 0x6a6a6a })); gr.material.map = ASSETS.T.grass.clone(); gr.material.map.repeat.set(150, 150); gr.material.map.needsUpdate = true; gr.rotation.x = -Math.PI / 2; gr.position.set(this.W / 2, -0.02 - (id === 'blackford' ? 0 : 0), this.H / 2); gr.receiveShadow = true; gr.position.y = -0.05; G.add(gr); this.blanket = gr; }
     for (const b of def.buildings) this.building(G, b);
     batch.flush();
@@ -1758,6 +2401,7 @@ const WORLD = {
     const brick = own(b.style === 'tower' || b.style === 'guild' ? M.stone : M.wall), slate = own(M.slate), brass = own(M.brass), win = own(M.window), door = own(M.door), iron = own(M.iron);
     if (b.style === 'tower') brick.color.set(0x9a94b4);
     if (b.style === 'depot') brick.color.set(0x8a7a6a);
+    if (b.style === 'hut') { brick.map = ASSETS.T.wood; brick.color.set(0x9a8a70); slate.color.set(0x4a6a3a); }
     let body;
     if (b.style === 'tower') { const r = Math.min(b.w, b.d) / 2 - 0.05; body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 16), brick); }
     else body = new THREE.Mesh(boxUV(b.w - 0.1, h, b.d - 0.1, 2), brick);
@@ -1878,6 +2522,269 @@ const WORLD = {
     }
   },
 };
+/* ===================== GRAFIK: LJUS, EFFEKTER, VÄDER ================ */
+// Färggradering och vinjett i en egen pass, ljuskäglor och ljuspölar under lyktor, markdimma, väder per zon,
+// blixtljus vid träffar, kontaktskuggor under hus, nya kartsymboler och specialbyggen (hjärtträdet, Sovereign).
+sun.shadow.mapSize.set(2048, 2048);
+composer.renderTarget1.samples = 4; composer.renderTarget2.samples = 4;
+const GRADE_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.55 }, uSat: { value: 1.08 }, uCon: { value: 1.06 }, uGrain: { value: 0.035 }, uAb: { value: 0.0015 },
+    uTint: { value: new THREE.Vector3(1.04, 0.98, 0.92) }, uLift: { value: new THREE.Vector3(0.25, 0.18, 0.35) }, uFlash: { value: new THREE.Vector3() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uSat, uCon, uGrain, uAb; uniform vec3 uTint, uLift, uFlash; varying vec2 vUv;
+    void main(){
+      vec2 d = vUv - 0.5; float r = dot(d, d);
+      vec3 c = vec3(texture2D(tDiffuse, vUv + d * uAb).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - d * uAb).b);
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, uSat);
+      c = (c - 0.5) * uCon + 0.5;
+      c *= mix(vec3(1.0), uTint, smoothstep(0.2, 0.9, l));
+      c += uLift * (1.0 - smoothstep(0.0, 0.45, l)) * 0.06;
+      c *= 1.0 - uVig * smoothstep(0.08, 0.7, r * 1.7);
+      c += uFlash * (0.6 + 0.8 * r);
+      float n = fract(sin(dot(vUv * vec2(1280.0, 720.0) + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+      c += (n - 0.5) * uGrain;
+      gl_FragColor = vec4(max(c, 0.0), 1.0);
+    }`,
+};
+const gradePass = new ShaderPass(GRADE_SHADER); composer.addPass(gradePass);
+const FLASH = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 7, 1.8); scene.add(l); return { l, t: 0, dur: 1, int: 0 }; });
+const FX = (() => {
+  const GRADE = {
+    def: { tint: [1.05, 0.98, 0.9], lift: [0.3, 0.18, 0.4], sat: 1.1, con: 1.06, vig: 0.55 },
+    blackford: { tint: [1.07, 0.98, 0.88], lift: [0.35, 0.2, 0.4], sat: 1.1, con: 1.08, vig: 0.58 },
+    ruins: { tint: [0.96, 1.0, 1.04], lift: [0.15, 0.3, 0.5], sat: 1.0, con: 1.08, vig: 0.7 },
+    undercity: { tint: [0.96, 1.05, 0.95], lift: [0.1, 0.35, 0.25], sat: 0.95, con: 1.1, vig: 0.72 },
+    ashworks: { tint: [1.12, 0.96, 0.82], lift: [0.45, 0.15, 0.05], sat: 1.08, con: 1.1, vig: 0.62 },
+    whisperwood: { tint: [0.95, 1.06, 1.02], lift: [0.1, 0.4, 0.35], sat: 1.18, con: 1.05, vig: 0.66 },
+    skydock: { tint: [1.03, 1.0, 1.05], lift: [0.2, 0.25, 0.45], sat: 1.04, con: 1.04, vig: 0.42 },
+  };
+  const U = gradePass.uniforms, tgt = { tint: new THREE.Vector3(), lift: new THREE.Vector3(), sat: 1, con: 1, vig: 0.5 };
+  const soft = (w, h, draw) => { const c = ASSETS.C(w, h), g = c.getContext('2d'); draw(g, w, h); const t = new THREE.CanvasTexture(c); return t; };
+  const gradTex = soft(4, 64, (g) => { const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); });
+  const aoTex = soft(64, 64, (g) => { g.fillStyle = '#000'; g.filter = 'blur(7px)'; g.fillRect(12, 12, 40, 40); });
+  const cloudTex = (seed, dense) => { const t = soft(256, 256, (g) => { const R = mulberry(seed); g.clearRect(0, 0, 256, 256); for (let i = 0; i < (dense ? 70 : 38); i++) { const x = R() * 256, y = R() * 256, r = 14 + R() * 40; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); gr.addColorStop(0, `rgba(255,255,255,${0.25 + R() * 0.3})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  const mistTex = cloudTex(77, false), cloudT = cloudTex(91, true);
+  const rainGeo = new THREE.BufferGeometry(), RN = 700, rainPos = new Float32Array(RN * 6); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xa8b8d8, transparent: true, opacity: 0.32, depthWrite: false, fog: false })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  const drops = []; for (let i = 0; i < RN; i++) drops.push([rnd(-20, 20), rnd(0, 16), rnd(-20, 20), rnd(12, 17)]);
+  let beamM = null;
+  const fx = {
+    // ljusschakt: mjuk kant (fresnel) och toning uppifrån, så att cylindern inte syns som ett rör
+    beamMat() { return beamM || (beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+      uniforms: { uCol: { value: new THREE.Color(0xa8b8e8) }, uA: { value: 0.22 } },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying float vY; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vY = uv.y; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 uCol; uniform float uA; varying vec3 vN; varying vec3 vV; varying float vY; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.5); float g = smoothstep(0.0, 0.85, vY); gl_FragColor = vec4(uCol * uA * f * g, 1.0); }' })); },
+    gradTex,
+    lamps: [], mist: [], clouds: [], emit: [], weather: null, rainOn: false, thunder: 8, screenT: 0, screenC: new THREE.Color(), screenA: 0, heartTree: null, acc: {},
+    grade(id) { const g = GRADE[id] || GRADE.def; tgt.tint.set(...g.tint); tgt.lift.set(...g.lift); tgt.sat = g.sat; tgt.con = g.con; tgt.vig = g.vig; },
+    flash(x, y, z, color, int = 6, dur = 0.18) { const f = FLASH.reduce((a, b) => (a.t < b.t ? a : b)); f.l.position.set(x, y, z); f.l.color.set(color); f.t = dur; f.dur = dur; f.int = int; f.l.intensity = int; },
+    screen(color, amt = 0.25, dur = 0.25) { this.screenC.set(color); this.screenA = amt; this.screenT = dur; this.screenDur = dur; },
+    // anropas efter att en zon byggts
+    onBuild(id, def, G) {
+      this.lamps = []; this.mist = []; this.heartTree = this.heartTree && this.heartTree.zone === id ? this.heartTree : null; this.grade(id);
+      this.weather = def.weather || (['crash', 'blackford', 'station', 'road'].includes(id) && chance(0.35) ? 'rain' : null);
+      if (GAME.flags && GAME.flags.forceWeather !== undefined) this.weather = GAME.flags.forceWeather || null;
+      this.rainOn = this.weather === 'rain'; rain.visible = this.rainOn;
+      const add = (m) => { G.add(m); return m; };
+      for (const s of WORLD.lightSrc) {
+        const col = new THREE.Color(s.color), lamp = s.kind === 'lamp';
+        const pool = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: ASSETS.T.glow, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 })));
+        pool.rotation.x = -Math.PI / 2; pool.position.set(s.x, 0.04, s.z); const ps = lamp ? 5.5 : s.kind === 'fire' ? 4.5 : 3.6; pool.scale.set(ps, ps, 1);
+        const rec = { s, pool, base: lamp ? 0.32 : s.kind === 'fire' ? 0.24 : 0.1 };
+        if (lamp && s.y > 2) {
+          const cone = add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 1.5, s.y - 0.1, 16, 1, true), new THREE.MeshBasicMaterial({ map: gradTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.12, side: THREE.DoubleSide, fog: false })));
+          cone.position.set(s.x, (s.y - 0.1) / 2, s.z); rec.cone = cone;
+          const halo = add(new THREE.Sprite(new THREE.SpriteMaterial({ map: ASSETS.T.glow, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75 })));
+          halo.position.set(s.x, s.y, s.z); halo.scale.setScalar(1.7); rec.halo = halo;
+        }
+        this.lamps.push(rec);
+      }
+      // kontaktskugga under husen
+      for (const b of WORLD.buildings) { const d = b.def, m = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity: 0.55, depthWrite: false }))); m.rotation.x = -Math.PI / 2; m.position.set(d.x - 0.5 + d.w / 2, 0.025, d.z - 0.5 + d.d / 2); m.scale.set(d.w * 1.6, d.d * 1.6, 1); }
+      // markdimma
+      const mcol = def.mist ?? (def.dark ? 0x6a7aa0 : id === 'whisperwood' ? 0x7ad8c0 : id === 'ashworks' ? 0x8a6a5a : 0xb0a8c0);
+      if (def.ground !== 'clouds') for (const [y, op, sp] of [[0.3, 0.1, 0.012], [0.85, 0.06, -0.008]]) {
+        const mat = new THREE.MeshBasicMaterial({ map: mistTex.clone(), color: mcol, transparent: true, opacity: op, depthWrite: false }); mat.map.needsUpdate = true; mat.map.repeat.set(WORLD.W / 10, WORLD.H / 10);
+        const m = add(new THREE.Mesh(new THREE.PlaneGeometry(WORLD.W + 8, WORLD.H + 8), mat)); m.rotation.x = -Math.PI / 2; m.position.set(WORLD.W / 2 - 0.5, y, WORLD.H / 2 - 0.5); m.renderOrder = 2;
+        this.mist.push({ m, sp, op });
+      }
+    },
+    update(dt, t) {
+      const dl = GAME.daylight(), night = 1 - dl, lampF = 1 - dl * 0.75;
+      U.uTime.value = t; const k = 1 - Math.exp(-dt * 2);
+      U.uTint.value.lerp(tgt.tint, k); U.uLift.value.lerp(tgt.lift, k); U.uSat.value = lerp(U.uSat.value, tgt.sat * (this.rainOn ? 0.88 : 1), k); U.uCon.value = lerp(U.uCon.value, tgt.con, k); U.uVig.value = lerp(U.uVig.value, tgt.vig + (GAME.player && GAME.player.hp < GAME.player.maxHp * 0.3 ? 0.25 : 0), k);
+      if (this.screenT > 0) { this.screenT -= dt; const a = this.screenA * Math.max(0, this.screenT / this.screenDur); U.uFlash.value.set(this.screenC.r * a, this.screenC.g * a, this.screenC.b * a); } else U.uFlash.value.set(0, 0, 0);
+      for (const f of FLASH) { if (f.t > 0) { f.t -= dt; f.l.intensity = f.int * Math.max(0, f.t / f.dur); } else f.l.intensity = 0; }
+      for (const r of this.lamps) {
+        const fl = r.s.kind === 'fire' ? 0.85 + Math.random() * 0.25 : 1, on = r.s.kind === 'lamp' ? lampF : 0.75 + night * 0.25;
+        r.pool.material.opacity = r.base * on * fl; if (r.cone) { r.cone.material.opacity = 0.13 * night * fl; r.cone.visible = night > 0.08; } if (r.halo) r.halo.material.opacity = 0.35 + 0.5 * lampF;
+      }
+      for (const m of this.mist) { m.m.material.map.offset.x += m.sp * dt; m.m.material.map.offset.y += m.sp * 0.6 * dt; m.m.material.opacity = m.op * (0.6 + night * 0.5); }
+      const cc = this.cloudCol || (this.cloudCol = new THREE.Color()); cc.set(0x101528).lerp(colA.set(dl > 0.8 ? 0x5c6890 : 0x8a5a58), Math.min(1, dl * 1.3));
+      for (const c of this.clouds) { c.m.material.map.offset.x += c.sp * dt; c.m.material.color.copy(cc); }
+      // väder
+      const P = camTarget, W = this.weather;
+      if (this.rainOn) {
+        for (let i = 0; i < RN; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) { d[1] += 16; d[0] = rnd(-20, 20); d[2] = rnd(-20, 20); } const x = P.x + d[0], z = P.z + d[2], j = i * 6; rainPos[j] = x; rainPos[j + 1] = d[1]; rainPos[j + 2] = z; rainPos[j + 3] = x - 0.06; rainPos[j + 4] = d[1] + 0.55; rainPos[j + 5] = z - 0.02; }
+        rainGeo.attributes.position.needsUpdate = true;
+        if (chance(dt * 25)) PARTICLES.emit({ x: P.x + rnd(-12, 12), y: 0.05, z: P.z + rnd(-12, 12), vy: 0.6, life: 0.25, size: 0.12, size1: 0.3, color: 0xb8c8e8, alpha: 0.5 });
+        this.thunder -= dt; if (this.thunder <= 0) { this.thunder = rnd(9, 22); this.screen(0xd8e0ff, 0.35, 0.35); hemi.intensity += 2.5; AUDIO.thunder && AUDIO.thunder(); }
+      }
+      const area = (n, fn) => { this.acc[W] = (this.acc[W] || 0) + n * dt; while (this.acc[W] >= 1) { this.acc[W]--; fn(P.x + rnd(-16, 16), P.z + rnd(-16, 16)); } };
+      if (W === 'ash') area(30, (x, z) => PARTICLES.emit(chance(0.82) ? { x, y: rnd(4, 9), z, vx: rnd(0.2, 0.6), vy: -rnd(0.4, 0.8), vz: rnd(-0.2, 0.2), life: 7, size: 0.09, size1: 0.07, color: 0x9a9290, alpha: 0.8 } : { x, y: 0.2, z, vx: rnd(-0.3, 0.3), vy: rnd(0.8, 1.6), life: 2.2, size: 0.1, size1: 0.02, color: 0xff8a3a, add: true, drag: 0.4 }));
+      else if (W === 'spores') area(14, (x, z) => PARTICLES.emit({ x, y: rnd(0.2, 2.5), z, vx: rnd(-0.15, 0.15), vy: rnd(0.05, 0.25), vz: rnd(-0.15, 0.15), life: rnd(4, 7), size: 0.1, size1: 0.03, color: chance(0.5) ? 0x8affc8 : 0xd8a0ff, add: true, alpha: 0.85 }));
+      else if (W === 'drip') area(9, (x, z) => { const c = Math.round(x), r = Math.round(z); if (WORLD.blocked(c, r)) return; PARTICLES.emit({ x, y: 3.2, z, vy: -1, life: 0.55, grav: 9, size: 0.06, color: 0x9ac8d8, alpha: 0.8 }); });
+      else if (W === 'wind') { area(4, (x, z) => PARTICLES.emit({ x: x - 14, y: rnd(-4, -0.8), z, vx: rnd(5, 8), vz: rnd(-0.5, 0.5), life: 4, size: 1.2, size1: 2.6, color: 0xdce4ff, alpha: 0.1 })); area(10, (x, z) => PARTICLES.emit({ x: x - 10, y: rnd(0.5, 4), z, vx: rnd(9, 13), vz: rnd(-0.3, 0.3), life: 1.6, size: 0.05, size1: 0.03, color: 0xe8eeff, alpha: 0.5, add: true })); }
+      // dammkorn i solen nära spelaren
+      if (!WORLD.def?.dark && dl > 0.4 && W !== 'rain' && chance(dt * 4)) PARTICLES.emit({ x: P.x + rnd(-5, 5), y: rnd(0.3, 2.2), z: P.z + rnd(-5, 5), vx: rnd(-0.1, 0.1), vy: rnd(-0.03, 0.06), vz: rnd(-0.1, 0.1), life: 5, size: 0.06, size1: 0.04, color: 0xffe2a0, add: true, alpha: 0.6 });
+      // zonens egna utsläpp (glöd, bubblor, sporer)
+      for (const e of this.emit) {
+        e.acc += e.rate * dt; while (e.acc >= 1) { e.acc--;
+          if (e.kind === 'ember') PARTICLES.emit({ x: e.x + rnd(-0.4, 0.4), y: 0, z: e.z + rnd(-0.4, 0.4), vx: rnd(-0.2, 0.2), vy: rnd(0.6, 1.4), life: rnd(0.8, 1.6), size: 0.12, size1: 0.02, color: chance(0.5) ? 0xff9a3a : 0xffd27a, add: true });
+          else if (e.kind === 'bubble') PARTICLES.emit({ x: e.x + rnd(-0.4, 0.4), y: -0.2, z: e.z + rnd(-0.4, 0.4), vy: 0.35, life: 0.9, size: 0.12, size1: 0.3, color: 0x8ad86a, alpha: 0.6 });
+          else if (e.kind === 'spore') PARTICLES.emit({ x: e.x + rnd(-0.6, 0.6), y: e.y, z: e.z + rnd(-0.6, 0.6), vy: rnd(0.1, 0.3), life: 3, size: 0.12, size1: 0.02, color: e.color, add: true });
+          else if (e.kind === 'beam') PARTICLES.emit({ x: e.x + rnd(-0.5, 0.5), y: rnd(0.2, 3), z: e.z + rnd(-0.5, 0.5), vy: rnd(-0.05, 0.05), vx: rnd(-0.05, 0.05), life: 3, size: 0.05, size1: 0.04, color: 0xd8e8ff, add: true, alpha: 0.7 });
+        }
+      }
+      if (this.heartTree) { const calm = !!GAME.flags.queenGone; this.heartTree.light.color = calm ? 0x6aff8a : 0xc07aff; this.heartTree.glow.color.set(calm ? 0x6aff8a : 0xc07aff); }
+      ASSETS.T.lava.offset.x += dt * 0.03; ASSETS.T.lava.offset.y += dt * 0.015; ASSETS.MAT.molten.emissiveIntensity = 1.1 + Math.sin(t * 2.3) * 0.15;
+    },
+  };
+  return fx;
+})();
+// ---------- nya kartsymboler ----------
+WORLD.tileExtra = function (ch, c, r, batch, R, G) {
+  const M = ASSETS.MAT, GE = ASSETS.GEO, def = this.def;
+  switch (ch) {
+    case '^':
+      batch.add(GE.box, M.soot, c, -0.9, r, 1, 1, 1, 0, 0, 0, null, false); batch.add(GE.box, M.molten, c, -0.32, r, 1, 0.1, 1, 0, 0, 0, null, false);
+      FX.emit.push({ kind: 'ember', x: c, z: r, rate: 1.2, acc: R() });
+      if (c % 3 === 0) this.lightSrc.push({ x: c, y: 0.6, z: r, color: 0xff6a1a, int: 5, kind: 'fire' });
+      break;
+    case 'o':
+      batch.add(GE.box, M.stone, c, -1.2, r, 1, 1, 1, 0, 0, 0, null, false); batch.add(GE.box, M.sludge, c, -0.25, r, 1, 0.02, 1, 0, 0, 0, null, false);
+      if (R() < 0.35) FX.emit.push({ kind: 'bubble', x: c, z: r, rate: 0.5, acc: R() });
+      if ((c + r) % 4 === 0) this.lightSrc.push({ x: c, y: 0.4, z: r, color: 0x6aff6a, int: 2.5, kind: 'crystal' });
+      break;
+    case 'b': {
+      const corrupt = this.ch(c - 1, r) === ',' || this.ch(c + 1, r) === ',';
+      for (let k = 0; k < 4; k++) { const s = 0.45 + R() * 0.35; batch.add(GE.ico, M.leaf, c + (R() - 0.5) * 0.6, s * 0.6, r + (R() - 0.5) * 0.6, s, s * 0.8, s, R(), R() * 6, R(), new THREE.Color().setHSL(corrupt ? 0.78 : 0.3 + R() * 0.1, 0.45, 0.22 + R() * 0.08)); }
+      for (let k = 0; k < 3; k++) batch.add(GE.sphere, M.bloom, c + (R() - 0.5) * 0.8, 0.6 + R() * 0.5, r + (R() - 0.5) * 0.8, 0.12, 0.12, 0.12, 0, 0, 0, null, false);
+      break;
+    }
+    case 'h': {
+      const h = 1.3 + R() * 1.2, cap = R() < 0.5 ? M.capA : M.capB, s = 1.2 + R() * 0.8;
+      batch.add(GE.cyl, M.stem, c, h / 2, r, 0.28, h, 0.28, (R() - 0.5) * 0.2, 0, (R() - 0.5) * 0.2);
+      batch.add(GE.sphere, cap, c, h, r, s, s * 0.45, s, 0, 0, 0, null, false);
+      for (let k = 0; k < 2; k++) { const h2 = 0.4 + R() * 0.4; const ox = (R() - 0.5) * 0.9, oz = (R() - 0.5) * 0.9; batch.add(GE.cyl, M.stem, c + ox, h2 / 2, r + oz, 0.1, h2, 0.1); batch.add(GE.sphere, cap, c + ox, h2, r + oz, 0.4, 0.18, 0.4, 0, 0, 0, null, false); }
+      this.lightSrc.push({ x: c, y: h, z: r, color: cap === M.capA ? 0x4af8d0 : 0xc06aff, int: 4, kind: 'crystal' });
+      FX.emit.push({ kind: 'spore', x: c, y: h, z: r, rate: 0.7, acc: R(), color: cap === M.capA ? 0x8affe0 : 0xe0a0ff });
+      break;
+    }
+    case 'Y': {
+      const h = 6 + R() * 1.5; batch.add(GE.cyl, M.wall, c, h / 2, r, 0.9, h, 0.9); batch.add(GE.cyl, M.iron, c, h + 0.15, r, 1.05, 0.3, 1.05); batch.add(GE.cyl, M.iron, c, 0.3, r, 1.15, 0.6, 1.15);
+      this.emitters.push({ kind: 'smoke', x: c, y: h + 0.4, z: r, rate: 3.2, acc: 0 }, { kind: 'forge', x: c, y: h + 0.4, z: r, rate: 1.2, acc: 0 }); break;
+    }
+    case 'A': {
+      batch.add(GE.box, M.iron, c, 0.6, r, 0.92, 1.2, 0.92); batch.add(GE.box, M.brass, c, 1.25, r, 0.98, 0.1, 0.98); batch.add(GE.cyl, M.brass, c + 0.25, 1.55, r - 0.2, 0.12, 0.6, 0.12);
+      batch.add(GE.box, M.lampGlass, c, 0.9, r + 0.47, 0.2, 0.12, 0.02, 0, 0, 0, null, false);
+      const gear = new THREE.Mesh(new THREE.ExtrudeGeometry(ASSETS.gearShape(0.34, 0.26, 10, 0.08), { depth: 0.06, bevelEnabled: false }).center(), M.brass); gear.position.set(c + 0.49, 0.7, r); gear.rotation.y = Math.PI / 2; G.add(gear); this.spinners.push({ m: gear, ax: 'z', sp: 1.3 * (R() < 0.5 ? 1 : -1) });
+      if (R() < 0.5) this.emitters.push({ kind: 'steam', x: c + 0.25, y: 1.9, z: r - 0.2, rate: 1.2, acc: 0 }); break;
+    }
+    default: break;
+  }
+};
+// ---------- specialbyggen per zon ----------
+WORLD.zoneExtra = function (G, id, def, R) {
+  const M = ASSETS.MAT, GE = ASSETS.GEO;
+  const mesh = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; G.add(m); return m; };
+  if (def.ground === 'clouds') {
+    for (const [y, op, sp, rep] of [[-5, 0.42, 0.004, 3], [-11, 0.6, 0.0025, 2]]) {
+      const mat = new THREE.MeshBasicMaterial({ map: FX_CLOUDS(), color: 0xf0f0ff, transparent: true, opacity: op, depthWrite: false, fog: false }); mat.map.repeat.set(rep, rep);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), mat); m.rotation.x = -Math.PI / 2; m.position.set(this.W / 2, y, this.H / 2); G.add(m); FX.clouds.push({ m, sp });
+    }
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x4a5878 })); sea.rotation.x = -Math.PI / 2; sea.position.set(this.W / 2, -16, this.H / 2); G.add(sea);
+  }
+  if (id === 'undercity') {
+    // ljusschakt från gatubrunnar ovanför
+    for (const [x, z] of [[11, 3], [22, 9], [8, 17], [30, 13], [26, 3]]) {
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.1, 7, 16, 1, true), FX.beamMat());
+      beam.position.set(x, 3.5, z); beam.rotation.z = 0.12; G.add(beam); FX.emit.push({ kind: 'beam', x, z, rate: 2, acc: 0 });
+      this.lightSrc.push({ x, y: 2.5, z, color: 0xb8c8ff, int: 3.5, kind: 'crystal' });
+    }
+  }
+  ASSETS.MAT.leaf.emissive.set(id === 'whisperwood' ? 0x0c3a2a : 0x000000);
+  ASSETS.MAT.pillar.color.set(id === 'whisperwood' ? 0xb0c8a0 : 0x8a86a0); // mossiga stenar i skogen
+  if (id === 'whisperwood') {
+    const cx = 17.5, cz = 4.5, bark = M.bark;
+    mesh(new THREE.CylinderGeometry(1.25, 1.9, 7.5, 14), bark, cx, 3.75, cz);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const root = mesh(GE.cone, bark, cx + Math.cos(a) * 1.7, 0.4, cz + Math.sin(a) * 1.7, 0.6, 1.8, 0.6); root.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2); }
+    const leafM = M.leaf.clone(); leafM.color.set(0x3a8a6a); leafM.emissive = new THREE.Color(0x0a3a2a);
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = i ? 2.6 : 0; mesh(GE.ico, leafM, cx + Math.cos(a) * rr, 8 + R() * 1.4, cz + Math.sin(a) * rr, 3.4, 2.6, 3.4).rotation.set(R(), R(), R()); }
+    for (let i = 0; i < 10; i++) { const a = R() * Math.PI * 2, rr = 1.5 + R() * 2.5; const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: ASSETS.T.glow, color: 0xd8a0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.set(cx + Math.cos(a) * rr, 6 + R() * 1.5, cz + Math.sin(a) * rr); f.scale.setScalar(0.6); G.add(f); }
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: ASSETS.T.glow, color: 0xc07aff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.45 })); glow.rotation.x = -Math.PI / 2; glow.position.set(cx, 0.05, cz + 1); G.add(glow);
+    const light = { x: cx, y: 2.5, z: cz + 2.2, color: 0xc07aff, int: 9, kind: 'crystal' }; this.lightSrc.push(light);
+    FX.heartTree = { zone: id, light, glow: glow.material };
+  }
+  if (id === 'skydock') {
+    // räcken längs alla kanter mot tomrummet
+    const railM = M.brass;
+    for (let r = 0; r < this.H; r++) for (let c = 0; c < this.W; c++) {
+      const ch = this.ch(c, r); if (!FLOORS.includes(ch)) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (this.ch(c + dx, r + dz) !== '0' || (c + dx < 0)) continue; if (this.ch(c, r) === 'E') continue;
+        const x = c + dx * 0.46, z = r + dz * 0.46; mesh(GE.box, railM, x, 0.55, z, dx ? 0.05 : 1, 0.05, dz ? 0.05 : 1); mesh(GE.box, M.iron, x, 0.28, z, 0.06, 0.56, 0.06);
+      }
+    }
+    // pelare ner i molnen
+    for (const [x, z] of [[3, 6], [17, 6], [3, 19], [17, 19], [10, 12]]) mesh(GE.cyl, M.iron, x, -5, z, 0.8, 10, 0.8);
+    // Sovereign: skrov, ballong, propellrar
+    const sx = 32.5, sz = 11.5, hullM = M.hull, envM = ASSETS.bodyMat('#5a2a26', { roughness: 0.75 });
+    mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hullM, sx, -0.02, sz, 8.4, 3.6, 6.4);
+    const keel = mesh(GE.box, M.brass, sx, -3.4, sz, 13, 0.25, 0.4);
+    const env = mesh(GE.sphere, envM, sx - 1, 11, sz - 1, 18, 5.6, 8.2);
+    for (let i = 0; i < 7; i++) { const rib = mesh(new THREE.TorusGeometry(1, 0.025, 6, 32), M.brass, sx - 1 - 7.2 + i * 2.4, 11, sz - 1, 2.9, 2.8, 4); rib.rotation.y = Math.PI / 2; rib.scale.set(1, 2.75 * Math.sqrt(1 - ((i - 3) / 3.6) ** 2), 4.05 * Math.sqrt(1 - ((i - 3) / 3.6) ** 2)); }
+    for (const [x, z] of [[27, 7], [27, 16], [38, 7], [38, 16], [32, 6], [32, 17]]) { const d = new THREE.Vector3(sx - 1 - x, 9, sz - 1 - z), rope = mesh(GE.cyl, M.iron, x + d.x / 2, d.y / 2, z + d.z / 2, 0.04, d.length(), 0.04); rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); }
+    for (const s of [-1, 1]) { const px = sx - 6, pz = sz + s * 7.2; mesh(GE.cyl, M.iron, px, 1.5, pz, 0.6, 0.6, 2.2).rotation.x = Math.PI / 2; const prop = mesh(new THREE.ExtrudeGeometry(ASSETS.gearShape(1.4, 1.1, 4, 0.2), { depth: 0.08, bevelEnabled: false }).center(), M.brass, px - 0.4, 1.5, pz, 1, 1, 1); prop.rotation.y = Math.PI / 2; this.spinners.push({ m: prop, ax: 'z', sp: 6 }); }
+    for (const z of [8.5, 14.5]) this.emitters.push({ kind: 'smoke', x: 24, y: 1.2, z, rate: 2.2, acc: 0 });
+    // kran på plattformen
+    mesh(GE.box, M.iron, 9, 3, 2.6, 0.4, 6, 0.4); const arm = mesh(GE.box, M.iron, 12, 6, 2.6, 7, 0.3, 0.3); mesh(GE.box, M.crate, 15, 3.4, 2.6, 0.9, 0.9, 0.9); mesh(GE.cyl, M.iron, 15, 4.8, 2.6, 0.03, 2.2, 0.03);
+  }
+};
+let FX_CLOUD_TEX = null;
+function FX_CLOUDS() { if (!FX_CLOUD_TEX) { const c = ASSETS.C(256, 256), g = c.getContext('2d'), R = mulberry(91); for (let i = 0; i < 80; i++) { const x = R() * 256, y = R() * 256, r = 18 + R() * 46; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); gr.addColorStop(0, `rgba(255,255,255,${0.35 + R() * 0.35})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } } FX_CLOUD_TEX = new THREE.CanvasTexture(c); FX_CLOUD_TEX.wrapS = FX_CLOUD_TEX.wrapT = THREE.RepeatWrapping; } const t = FX_CLOUD_TEX.clone(); t.needsUpdate = true; return t; }
+// ---------- nya objekt ----------
+const baseObjectMesh = WORLD.objectMesh;
+WORLD.objectMesh = function (o, st) {
+  if (o.flag) st.open = !!GAME.flags[o.flag];
+  const M = ASSETS.MAT, GE = ASSETS.GEO, g = new THREE.Group();
+  const add = (geo, mat, x, y, z, sx, sy, sz, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m); return m; };
+  if (o.kind === 'hatch') {
+    g.position.set(o.c, 0, o.r); const disc = add(GE.cyl, M.iron, 0, 0.04, 0, 0.9, 0.08, 0.9); add(new THREE.TorusGeometry(0.45, 0.05, 6, 20), M.brass, 0, 0.09, 0, 1, 1, 1).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 4; i++) add(GE.box, M.iron, -0.27 + i * 0.18, 0.1, 0, 0.05, 0.03, 0.7);
+    const steam = { kind: 'steam', x: o.c, y: 0.2, z: o.r, rate: 0.8, acc: 0 }; this.emitters.push(steam); return g;
+  }
+  if (o.kind === 'shiftlock' || o.kind === 'gangway') {
+    g.position.set(o.c, 0, o.r); const bars = new THREE.Group(); g.add(bars); st.bars = bars;
+    if (o.kind === 'shiftlock') { for (let i = 0; i < 6; i++) add(GE.box, M.iron, -0.42 + i * 0.17, 0.75, 0, 0.06, 1.5, 0.06, bars); add(GE.box, M.iron, 0, 1.4, 0, 1, 0.08, 0.08, bars); const lock = add(GE.box, M.brass, 0, 0.8, 0.12, 0.36, 0.4, 0.18, bars); const gear = add(new THREE.ExtrudeGeometry(ASSETS.gearShape(0.14, 0.1, 8, 0.04), { depth: 0.03, bevelEnabled: false }).center(), M.iron, 0, 0.8, 0.23, 1, 1, 1, bars); this.spinners.push({ m: gear, ax: 'z', sp: 0.5 }); }
+    else { g.position.x = o.tiles[0][0]; g.position.z = (o.tiles[0][1] + o.tiles[1][1]) / 2; for (const z of [-1.05, 1.05]) add(GE.cyl, M.brass, 0, 0.6, z, 0.14, 1.2, 0.14); for (const y of [0.5, 0.95]) add(GE.box, M.iron, 0, y, 0, 0.06, 0.06, 2.1, bars); add(GE.box, ASSETS.bodyMat('#8a1a14'), 0, 0.72, 0, 0.04, 0.25, 0.8, bars); }
+    bars.visible = !st.open; return g;
+  }
+  if (o.kind === 'hearttree') return null;
+  if (o.kind === 'heart') {
+    g.position.set(o.tiles[0][0], 0, (o.tiles[0][1] + o.tiles[1][1]) / 2);
+    add(GE.cyl, M.iron, 0, 0.35, 0, 1.4, 0.7, 1.6); for (let i = 0; i < 3; i++) { const ring = add(new THREE.TorusGeometry(0.55 + i * 0.12, 0.04, 8, 28), M.brass, 0, 1.4, 0, 1, 1, 1); ring.rotation.set(i * 0.9, i * 0.6, 0); this.spinners.push({ m: ring, ax: i % 2 ? 'x' : 'y', sp: 0.4 + i * 0.2 }); }
+    const glass = add(GE.sphere, new THREE.MeshStandardMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0.2, emissive: 0x4deeea, emissiveIntensity: 0.3 }), 0, 1.4, 0, 0.8, 0.8, 0.8);
+    this.lightSrc.push({ x: g.position.x, y: 1.6, z: g.position.z, color: 0x4deeea, int: 7, kind: 'crystal' }); return g;
+  }
+  return baseObjectMesh.call(this, o, st);
+};
+// ---------- krokar i bygg- och uppdateringssteget ----------
+const baseBuild = WORLD.build;
+WORLD.build = function (id) { FX.emit = []; FX.clouds = []; baseBuild.call(this, id); FX.onBuild(id, this.def, this.group); };
+const baseWorldUpdate = WORLD.update;
+WORLD.update = function (dt, t) { baseWorldUpdate.call(this, dt, t); FX.update(dt, t); };
 
 /* ============================== CHAR_SYSTEM ========================= */
 // Karaktärsbladet: egenskaper, färdigheter, XP, besvärjelser, ritningar, packning och Magi/Tech-axeln.
@@ -1944,7 +2851,7 @@ const CHAR = {
   quick() {
     const q = [{ type: 'weapon', id: this.s.weapon }];
     for (const sp of this.s.spells) q.push({ type: 'spell', id: sp });
-    for (const id of ['salve', 'elixir', 'spider']) if (this.count(id)) q.push({ type: 'item', id });
+    for (const id of ['salve', 'elixir', 'antidote', 'bomb', 'spider']) if (this.count(id)) q.push({ type: 'item', id });
     while (q.length < 6) q.push(null); return q.slice(0, 6);
   },
 };
@@ -1958,7 +2865,7 @@ const ACTORS = {
   make(o) {
     const a = Object.assign({ id: this.nextId++, pos: new THREE.Vector3(o.c ?? 0, 0, o.r ?? 0), face: Math.PI * 0.25, path: [], speed: 3.2, cd: 0, ap: 0, apMax: 7, status: {}, dead: false, anim: { walk: 0, atk: 0, hit: 0, death: 0, bob: Math.random() * 6 }, wait: 0, repath: 0 }, o);
     const look = o.look; let body;
-    if (['rat', 'hound', 'wisp', 'automaton', 'colossus', 'spiderbot'].includes(look)) body = ASSETS.creature(look);
+    if (ASSETS.CREATURES.includes(look)) body = ASSETS.creature(look);
     else body = ASSETS.humanoid(look === 'player' ? o.lookSpec : ASSETS.LOOKS[look] || ASSETS.LOOKS.scav);
     a.body = body; a.mesh = body.group; a.height = body.height;
     const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0x2bd38f, transparent: true, opacity: 0.75, depthWrite: false }));
@@ -1988,6 +2895,7 @@ const ACTORS = {
       }
       if (a.lying) { B.rig.rotation.x = -Math.PI / 2; B.rig.position.y = 0.15; continue; }
       let moving = false;
+      if (a.path.length && (a.immobile || (a.status.root && a !== GAME.player))) a.path = [];
       if (a.path.length) {
         const [c, r] = a.path[0], dx = c - a.pos.x, dz = r - a.pos.z, d = Math.hypot(dx, dz);
         const sp = a.speed * (a.status.slow ? 0.5 : 1) * (a.sneak ? 0.55 : 1) * (a.run ? 1 : 1);
@@ -2008,6 +2916,7 @@ const ACTORS = {
         if (a.status.slow) B.rig.rotation.y = Math.sin(an.bob * 0.5) * 0.05;
       }
       if (B.spin) B.spin.rotation.y += dt * 2;
+      if (B.tick) B.tick(dt, an, moving, a);
       // vrid mot färdriktningen
       let df = a.face - a.mesh.rotation.y; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
       a.mesh.rotation.y += df * (1 - Math.exp(-dt * 12));
@@ -2537,16 +3446,22 @@ const DIALOGUE = (() => {
   for (const d of Object.values(D)) if (d.opts) for (const n of Object.values(d.n)) if (!n.o.length) n.o = d.opts;
 
   const st = { id: null, node: null, opts: [] };
+  // en kontroll kan kombinera flera krav (t.ex. magi och kristaller); itemN anger antal när item kombineras med annat
+  const itemN = (c) => c.itemN ?? (c.skill || c.attr || c.aptMin != null || c.aptMax != null ? 1 : c.n || 1);
   function checkLabel(c) {
-    if (c.skill) return `[${T(c.skill)} ${c.n}]`; if (c.attr) return `[${T(c.attr)} ${c.n}]`; if (c.gold) return `[${T('chkGold', c.gold)}]`;
-    if (c.aptMin != null) return c.aptMin >= 0 ? `[${T('chkMagick', c.aptMin)}]` : `[${T('tech')} ≤ ${-c.aptMin}]`;
-    if (c.aptMax != null) return c.aptMax <= 0 ? `[${T('chkTech', -c.aptMax)}]` : `[${T('magick')} ≤ ${c.aptMax}]`;
-    if (c.bg) return `[${T('bg_' + c.bg)}]`; if (c.item) return `[${itemName(c.item)}${c.n > 1 ? ' ×' + c.n : ''}${c.item2 ? ', ' + itemName(c.item2) : ''}]`; return '';
+    const out = [];
+    if (c.skill) out.push(`${T(c.skill)} ${c.n}`); if (c.attr) out.push(`${T(c.attr)} ${c.n}`); if (c.gold) out.push(T('chkGold', c.gold));
+    if (c.aptMin != null) out.push(c.aptMin >= 0 ? T('chkMagick', c.aptMin) : `${T('tech')} ≤ ${-c.aptMin}`);
+    if (c.aptMax != null) out.push(c.aptMax <= 0 ? T('chkTech', -c.aptMax) : `${T('magick')} ≤ ${c.aptMax}`);
+    if (c.bg) out.push(T('bg_' + c.bg)); if (c.item) out.push(`${itemName(c.item)}${itemN(c) > 1 ? ' ×' + itemN(c) : ''}${c.item2 ? ', ' + itemName(c.item2) + (c.n2 > 1 ? ' ×' + c.n2 : '') : ''}`);
+    return out.length ? `[${out.join(', ')}]` : '';
   }
   function checkOk(c) {
-    if (!c) return true; if (c.skill) return C.skill(c.skill) >= c.n; if (c.attr) return C.attr(c.attr) >= c.n; if (c.gold) return C.s.gold >= c.gold;
-    if (c.aptMin != null) return C.apt() >= c.aptMin; if (c.aptMax != null) return C.apt() <= c.aptMax; if (c.bg) return C.s.bg === c.bg;
-    if (c.item) return C.count(c.item) >= (c.n || 1) && (!c.item2 || C.count(c.item2) >= 1); return true;
+    if (!c) return true;
+    if (c.skill && C.skill(c.skill) < c.n) return false; if (c.attr && C.attr(c.attr) < c.n) return false; if (c.gold && C.s.gold < c.gold) return false;
+    if (c.aptMin != null && C.apt() < c.aptMin) return false; if (c.aptMax != null && C.apt() > c.aptMax) return false; if (c.bg && C.s.bg !== c.bg) return false;
+    if (c.item && (C.count(c.item) < itemN(c) || (c.item2 && C.count(c.item2) < (c.n2 || 1)))) return false;
+    return true;
   }
   const textKey = (id, node, n) => (typeof n.t === 'function' ? n.t() : n.t) || `d.${id}.${node}`;
   return {
@@ -2591,6 +3506,145 @@ const DIALOGUE = (() => {
       const f = GAME.pendingAfter; GAME.pendingAfter = null; if (f) f();
     },
   };
+})();
+/* ===================== AKT II: UPPDRAG OCH DIALOGER ================= */
+Object.assign(QUESTS.defs, { main: 12, slime: 2, lantern: 1, strike: 2, blight: 2 });
+QUESTS.order.push('slime', 'lantern', 'strike', 'blight');
+(() => {
+  const F = () => GAME.flags, Q = QUESTS, C = CHAR, D = DIALOGUE.D;
+  const bye = { t: 'o.any.bye', go: null };
+  const npcActor = (id) => ACTORS.list.find((a) => a.npc === id);
+  const joinNode = (id) => GAME.recruit(id) ? 'joined' : 'full';
+  const fightGroup = (id) => () => { GAME.pendingAfter = () => { const a = npcActor(id); if (a) COMBAT.aggroGroup(a); }; };
+  // Mott berättar om gjuteriet: huvuduppdraget går vidare
+  const mottTells = (how) => { F().mottDone = 1; if (Q.stage('main') < 8) Q.set('main', 8, how); GAME.discover('ashworks'); C.addXp(80); };
+  const gristPass = (how) => { F().gristDone = 1; if (!C.count('dockpass')) C.add('dockpass', 1); if (Q.stage('main') < 9) Q.set('main', 9, how); GAME.discover('skydock'); C.addXp(120); AUDIO.clang(); };
+  const crystalOpts = [
+    { t: 'o.mott.pay', chk: { gold: 100 }, do: () => { C.s.gold -= 100; AUDIO.coins(); mottTells('paid'); }, go: 'tell' },
+    { t: 'o.mott.pers', chk: { skill: 'persuasion', n: 5 }, do: () => mottTells('diplomatic'), go: 'tell' },
+    { t: 'o.mott.str', chk: { attr: 'str', n: 7 }, do: () => mottTells('violent'), go: 'tell' },
+    { t: 'o.mott.favor', if: () => !Q.has('slime'), do: () => Q.start('slime'), go: 'favor' },
+    { t: 'o.mott.done', if: () => Q.stage('slime') === 1 && !Q.done('slime'), do: () => { Q.complete('slime', 'violent', 100); C.gainGold(40); mottTells('violent'); }, go: 'tell' },
+    { t: 'o.any.attack', attack: true, do: fightGroup('mott'), go: 'fight' }, bye];
+  Object.assign(D, {
+    hatch: { start: () => 'n0', n: { n0: { o: [{ t: 'o.hatch.down', do: () => { GAME.pendingAfter = () => GAME.fade(() => GAME.enterZone('undercity', 'top')); }, go: null }, { t: 'leave', go: null }] } } },
+    mott: {
+      start: () => F().mottDone ? 'after' : F().mottMet ? 'back' : 'n0',
+      n: {
+        n0: { o: [{ t: 'o.mott.crystal', if: () => Q.stage('main') >= 7, go: 'crystal' }, { t: 'o.mott.who', do: () => { F().mottMet = 1; }, go: 'who' }, { t: 'o.mott.favor', if: () => !Q.has('slime'), do: () => { F().mottMet = 1; Q.start('slime'); }, go: 'favor' }, bye] },
+        back: { o: [{ t: 'o.mott.crystal', if: () => Q.stage('main') >= 7, go: 'crystal' }, ...crystalOpts.filter((o) => o.t === 'o.mott.done' || o.t === 'o.mott.favor'), bye] },
+        who: { o: [{ t: 'o.mott.crystal', if: () => Q.stage('main') >= 7, go: 'crystal' }, bye] },
+        crystal: { o: crystalOpts }, favor: { o: [bye] }, tell: { o: [bye] },
+        after: { o: [{ t: 'o.mott.done', if: () => Q.stage('slime') === 1 && !Q.done('slime'), do: () => { Q.complete('slime', 'violent', 100); C.gainGold(40); }, go: 'after' }, bye] }, fight: { o: [{ t: 'o.any.bye', go: null }] },
+      },
+    },
+    wick: {
+      start: () => 'n0',
+      n: {
+        n0: { o: [{ t: 'o.wick.shop', shop: 'wick' }, { t: 'o.wick.lost', if: () => !Q.has('lantern'), do: () => Q.start('lantern'), go: 'lantern' },
+          { t: 'o.wick.give', chk: { item: 'lantern' }, if: () => Q.active('lantern'), do: () => { C.remove('lantern', 1); C.add('sch_bomb', 1); C.add('bomb', 2); Q.complete('lantern', 'violent', 80); }, go: 'thanks' }, bye] },
+        lantern: { o: [{ t: 'o.wick.shop', shop: 'wick' }, bye] }, thanks: { o: [{ t: 'o.wick.shop', shop: 'wick' }, bye] },
+      },
+    },
+    grist: {
+      start: () => F().gristDone ? 'after' : 'n0',
+      n: {
+        n0: { o: [{ t: 'o.grist.arch', if: () => Q.stage('main') >= 8, go: 'arch' }, { t: 'o.grist.strike', go: 'strike' }, bye] },
+        strike: { o: [{ t: 'o.grist.arch', if: () => Q.stage('main') >= 8, go: 'arch' }, bye] },
+        arch: { o: [
+          { t: 'o.grist.pers', chk: { skill: 'persuasion', n: 7 }, do: () => gristPass('diplomatic'), go: 'pass' },
+          { t: 'o.grist.journal', chk: { item: 'journal' }, if: () => C.skill('persuasion') >= 3, do: () => gristPass('diplomatic'), go: 'pass' },
+          { t: 'o.grist.pay', chk: { gold: 250 }, do: () => { C.s.gold -= 250; AUDIO.coins(); gristPass('paid'); }, go: 'pass' },
+          { t: 'o.grist.fix', chk: { skill: 'repair', n: 4 }, do: () => { AUDIO.hiss(0.2, 1); gristPass('technical'); }, go: 'pass' },
+          { t: 'o.grist.free', if: () => !!F().penOpen, do: () => gristPass('diplomatic'), go: 'pass' },
+          { t: 'o.any.attack', attack: true, do: fightGroup('grist'), go: null }, bye] },
+        pass: { o: [bye] }, after: { o: [bye] },
+      },
+    },
+    tamsin: {
+      start: () => F().penOpen ? (Q.done('strike') ? 'after' : 'freed') : 'n0',
+      n: {
+        n0: { o: [{ t: 'o.tamsin.arch', do: () => Q.start('strike'), go: 'arch' }, { t: 'o.tamsin.how', do: () => Q.start('strike'), go: 'how' }, bye] },
+        arch: { o: [{ t: 'o.tamsin.how', go: 'how' }, bye] }, how: { o: [{ t: 'o.tamsin.arch', go: 'arch' }, bye] },
+        freed: { o: [{ t: 'o.tamsin.join', if: () => !GAME.inParty('tamsin'), do: () => { Q.complete('strike', null, 120); if (!C.s.schem.includes('sch_flamer')) C.add('sch_flamer', 1); C.add('fuel', 10); }, go: () => joinNode('tamsin') },
+          { t: 'o.any.bye', do: () => { Q.complete('strike', null, 120); if (!C.s.schem.includes('sch_flamer')) C.add('sch_flamer', 1); C.add('fuel', 10); }, go: null }] },
+        after: { o: [{ t: 'o.tamsin.join', if: () => !GAME.inParty('tamsin'), go: () => joinNode('tamsin') }, bye] },
+        joined: { o: [bye] }, full: { o: [bye] },
+      },
+    },
+    shiftlock: {
+      start: () => 'n0',
+      n: { n0: { o: [
+        { t: 'o.shiftlock.pick', chk: { skill: 'stealth', n: 4 }, do: () => GAME.openPen('stealth'), go: null },
+        { t: 'o.shiftlock.wire', chk: { skill: 'repair', n: 3 }, do: () => GAME.openPen('technical'), go: null },
+        { t: 'o.shiftlock.break', chk: { attr: 'str', n: 7 }, do: () => GAME.openPen('violent'), go: null },
+        { t: 'o.shiftlock.key', chk: { item: 'shiftkey' }, do: () => GAME.openPen('key'), go: null }, { t: 'leave', go: null }] } },
+    },
+    bramble: {
+      start: () => Q.done('blight') ? 'back' : Q.stage('blight') === 1 ? 'back' : Q.has('blight') ? 'back' : 'n0',
+      n: {
+        n0: { o: [{ t: 'o.bramble.queen', do: () => Q.start('blight'), go: 'queen' }, { t: 'o.bramble.help', do: () => Q.start('blight'), go: 'help' }, { t: 'o.bramble.shop', do: () => Q.start('blight'), shop: 'bramble' }, bye] },
+        back: { o: [{ t: 'o.bramble.done', if: () => Q.stage('blight') === 1 && !Q.done('blight'), do: () => { Q.complete('blight', F().blightHow, 150); F().blightDone = 1; C.add('tome_ember', 1); C.add('herb', 3); }, go: 'done' },
+          { t: 'o.bramble.queen', if: () => !Q.done('blight'), go: 'queen' }, { t: 'o.bramble.help', if: () => !Q.done('blight'), go: 'help' }, { t: 'o.bramble.shop', shop: 'bramble' }, bye] },
+        queen: { o: [{ t: 'o.bramble.help', go: 'help' }, { t: 'o.bramble.shop', shop: 'bramble' }, bye] },
+        help: { o: [{ t: 'o.bramble.queen', go: 'queen' }, { t: 'o.bramble.shop', shop: 'bramble' }, bye] },
+        done: { o: [{ t: 'o.bramble.shop', shop: 'bramble' }, bye] },
+      },
+    },
+    hearttree: {
+      start: () => F().queenGone ? 'calm' : 'n0',
+      n: {
+        n0: { o: [
+          { t: 'o.hearttree.magic', chk: { aptMin: 30, item: 'crystal', itemN: 3 }, do: () => GAME.calmQueen('magic'), go: 'calm' },
+          { t: 'o.hearttree.tech', chk: { skill: 'repair', n: 4, item: 'gear', itemN: 2 }, do: () => GAME.calmQueen('technical'), go: 'calm' },
+          { t: 'leave', go: null }] },
+        calm: { o: [{ t: 'leave', go: null }] },
+      },
+    },
+    gangway: {
+      start: () => 'n0',
+      n: { n0: { o: [
+        { t: 'o.gangway.pass', chk: { item: 'dockpass' }, do: () => GAME.openGangway('paid'), go: null },
+        { t: 'o.gangway.pers', chk: { skill: 'persuasion', n: 6 }, do: () => GAME.openGangway('diplomatic'), go: null },
+        { t: 'o.gangway.sneak', chk: { skill: 'stealth', n: 5 }, do: () => GAME.openGangway('stealth'), go: null },
+        { t: 'o.any.attack', attack: true, do: () => { GAME.openGangway('violent'); GAME.pendingAfter = () => { const m = ACTORS.list.find((a) => a.group === 'dock' && !a.dead); if (m) COMBAT.aggroGroup(m); }; }, go: null },
+        { t: 'leave', go: null }] } },
+    },
+    vane: {
+      start: () => F().vaneDone ? 'yield' : 'n0',
+      n: {
+        n0: { o: [], t: 'd.vane.n0' }, why: { o: [] }, wren: { o: [] },
+        yield: { o: [bye] }, unbind: { o: [{ t: 'o.any.bye', go: null }] }, override: { o: [{ t: 'o.any.bye', go: null }] }, fight: { o: [{ t: 'o.any.bye', go: null }] },
+      },
+      opts: [
+        { t: 'o.vane.why', if: () => !F().vaneWhy, do: () => { F().vaneWhy = 1; }, go: 'why' },
+        { t: 'o.vane.wren', if: () => !!F().wrenMore && !F().vaneWren, do: () => { F().vaneWren = 1; }, go: 'wren' },
+        { t: 'o.vane.pers', chk: { skill: 'persuasion', n: 8 }, do: () => GAME.vane('pers'), go: 'yield' },
+        { t: 'o.vane.magic', chk: { aptMin: 60 }, do: () => GAME.vane('magic'), go: 'unbind' },
+        { t: 'o.vane.tech', chk: { aptMax: -60 }, do: () => GAME.vane('tech'), go: 'override' },
+        { t: 'o.any.attack', attack: true, do: () => GAME.vane('fight'), go: 'fight' }],
+    },
+    heart: {
+      start: () => Q.stage('main') >= 11 ? 'n0' : 'cold',
+      n: {
+        cold: { o: [{ t: 'leave', go: null }] },
+        n0: { o: [
+          { t: 'o.heart.guild', if: () => F().ally === 'guild', do: () => { GAME.pendingAfter = () => GAME.ending('guild'); }, go: null },
+          { t: 'o.heart.conclave', if: () => F().ally === 'conclave', do: () => { GAME.pendingAfter = () => GAME.ending('conclave'); }, go: null },
+          { t: 'o.heart.people', if: () => Q.done('strike'), do: () => { GAME.pendingAfter = () => GAME.ending('people'); }, go: null },
+          { t: 'o.heart.shatter', do: () => { GAME.pendingAfter = () => GAME.ending('shatter'); }, go: null },
+          { t: 'o.heart.keep', do: () => { GAME.pendingAfter = () => GAME.ending('keep'); }, go: null },
+          { t: 'o.heart.later', go: null }] },
+      },
+    },
+  });
+  for (const id of ['worker1', 'worker2', 'worker3']) D[id] = { start: () => F().penOpen ? 'free' : 'n0', n: { n0: { o: [bye], t: 'd.worker.n0' }, free: { o: [bye], t: 'd.worker.free' } } };
+  // altaret i ruinerna visar nu bara en syn; besluten fattas på Sovereign
+  D.altar = {
+    start: () => Q.stage('main') >= 7 ? (F().altarSeen ? 'seen' : 'vision') : 'cold',
+    n: { cold: { o: [{ t: 'leave', go: null }] }, vision: { o: [{ t: 'leave', do: () => { F().altarSeen = 1; C.addXp(40); AUDIO.hum(); }, go: null }] }, seen: { o: [{ t: 'leave', go: null }] } },
+  };
+  for (const d of Object.values(D)) if (d.opts) for (const n of Object.values(d.n)) if (!n.o.length) n.o = d.opts;
 })();
 
 /* ============================== GAME ================================ */
@@ -2811,7 +3865,7 @@ const GAME = {
     if (p.kind === 'talk') { const a = p.actor; if (a.dead) return; a.face = Math.atan2(P.pos.x - a.pos.x, P.pos.z - a.pos.z); a.path = []; DIALOGUE.start(a.comp || a.npc); }
     else if (p.kind === 'chest') this.openChest(p.ref);
     else if (p.kind === 'pickup') this.takePickup(p.ref);
-    else if (p.kind === 'object') { const k = p.ref.def.kind; if (k === 'gate' && p.ref.open) return; if (k === 'depotgate' && p.ref.open) return; if (k === 'drain' && p.ref.open) return; DIALOGUE.start(k, { object: true, kind: k }); }
+    else if (p.kind === 'object') { const k = p.ref.def.kind; if (p.ref.open && (['gate', 'depotgate', 'drain'].includes(k) || p.ref.def.flag)) return; DIALOGUE.start(k, { object: true, kind: k }); }
   },
   order(o) {
     const P = this.player;
@@ -3370,6 +4424,302 @@ function tick(dt) {
 const clock = new THREE.Clock();
 function loop() { requestAnimationFrame(loop); tick(Math.min(clock.getDelta(), CONFIG.dtMax)); composer.render(); }
 
+/* ===================== AKT II: SPELREGLER OCH GRÄNSSNITT ============ */
+// Statuseffekter (gift, brand, fastrotad), bossarnas specialdrag, bomber, nya besvärjelser, uppdragshändelser,
+// minikarta med utforskade rutor och en uppdragsspårare.
+COMP_APT.tamsin = -30;
+const STATUS = {
+  def: { poison: { t: 9, turns: 3, dmg: [2, 3], col: 0x7ad84a }, burn: { t: 5, turns: 2, dmg: [3, 5], col: 0xff8a2a }, root: { t: 6, turns: 2 } },
+  apply(t, kind, src) {
+    if (!t || t.dead) return;
+    if (kind === 'slow') { t.status.slow = GAME.mode === 'tb' && COMBAT.active ? { turns: 2 } : { t: 6 }; UI.float(T('st_slow'), t, '#c8a0ff'); return; }
+    if (kind === 'poison' && (t.mech || t.look === 'slime' || t.look === 'slimelet' || t.look === 'slimequeen')) return;
+    if (kind === 'burn' && t.look === 'golem') return;
+    const d = this.def[kind], tb = GAME.mode === 'tb' && COMBAT.active;
+    t.status[kind] = tb ? { turns: d.turns, acc: 0 } : { t: d.t, acc: 0 };
+    UI.float(T('st_' + kind), t, kind === 'poison' ? '#9aff6a' : kind === 'burn' ? '#ffae5a' : '#c8e88a');
+    UI.log(T(kind === 'poison' ? 'logPoison' : kind === 'burn' ? 'logBurn' : 'logRoot', COMBAT.nameOf(t)), t.team === 'party' ? 'bad' : 'info');
+    if (kind === 'burn') FX.flash(t.pos.x, 1, t.pos.z, 0xff7a2a, 4, 0.3);
+  },
+  dot(a, kind) {
+    const d = this.def[kind]; const n = irnd(d.dmg[0], d.dmg[1]);
+    UI.log(T('logDot', COMBAT.nameOf(a), n, T('st_' + kind)), a.team === 'party' ? 'bad' : 'info'); COMBAT.damage(a, n, null);
+  },
+  // realtid: skada varje sekund
+  tickRt(dt) {
+    for (const a of ACTORS.list) {
+      if (a.dead) continue;
+      for (const k of ['poison', 'burn', 'root']) {
+        const s = a.status[k]; if (!s || s.t == null) continue;
+        s.t -= dt; if (k !== 'root') { s.acc = (s.acc || 0) + dt; if (s.acc >= 1.2) { s.acc -= 1.2; this.dot(a, k); } }
+        if (s.t <= 0 || a.dead) a.status[k] = null;
+      }
+    }
+  },
+  // turbaserat: skada när figurens tur börjar
+  tickTurn(a) {
+    for (const k of ['poison', 'burn', 'root']) { const s = a.status[k]; if (!s || s.turns == null) continue; if (k !== 'root') this.dot(a, k); s.turns--; if (s.turns <= 0) a.status[k] = null; }
+  },
+  cure(a) { let any = false; for (const k of ['poison', 'burn']) if (a.status[k]) { a.status[k] = null; any = true; } if (any) UI.log(T('logCured', COMBAT.nameOf(a)), 'good'); },
+  // synliga effekter: färgton och partiklar
+  visual(dt) {
+    for (const a of ACTORS.list) {
+      if (a.dead) continue; const st = a.status, B = a.body;
+      const k = st.burn ? 'burn' : st.poison ? 'poison' : st.root ? 'root' : null; if (!k) continue;
+      if (a.anim.hit <= 0) for (const m of B.mats) if (m.emissive) m.emissive.setRGB(k === 'burn' ? 0.35 : 0.04, k === 'burn' ? 0.12 : 0.22, 0.02);
+      if (k === 'burn' && chance(dt * 18)) PARTICLES.emit({ x: a.pos.x + rnd(-0.3, 0.3), y: rnd(0.3, a.height), z: a.pos.z + rnd(-0.3, 0.3), vy: rnd(0.8, 1.6), life: 0.5, size: 0.35, size1: 0.05, color: chance(0.5) ? 0xff8a2a : 0xffd04a, add: true });
+      if (k === 'poison' && chance(dt * 6)) PARTICLES.emit({ x: a.pos.x + rnd(-0.3, 0.3), y: rnd(0.4, a.height), z: a.pos.z + rnd(-0.3, 0.3), vy: 0.4, life: 0.9, size: 0.12, size1: 0.22, color: 0x8ad84a, alpha: 0.7 });
+      if (k === 'root' && chance(dt * 8)) PARTICLES.emit({ x: a.pos.x + rnd(-0.45, 0.45), y: 0.1, z: a.pos.z + rnd(-0.45, 0.45), vy: rnd(0.3, 0.8), life: 0.7, size: 0.1, size1: 0.02, color: 0x9ad84a, add: true });
+    }
+  },
+};
+// ---------- COMBAT-krokar ----------
+(() => {
+  const base = { damage: COMBAT.damage, attack: COMBAT.attack, cast: COMBAT.cast, useItem: COMBAT.useItem, update: COMBAT.update, startTurn: COMBAT.startTurn, end: COMBAT.end, aiAction: COMBAT.aiAction, doAction: COMBAT.doAction, costOf: COMBAT.costOf, rangeOf: COMBAT.rangeOf, shoot: COMBAT.shoot, hitChance: COMBAT.hitChance };
+  COMBAT.damage = function (t, n, src, crit) {
+    if (t.dead) return;
+    if (t.aegis > 0 && src) { n = Math.max(1, Math.round(n * 0.4)); t.aegis--; if (!t.aegisLogged) { t.aegisLogged = 1; UI.log(T('logAegis'), 'magic'); } PARTICLES.burst(t.pos.x, 1.4, t.pos.z, 10, { color: 0x4deeea, add: true, size: 0.15, life: 0.5, speed: 2 }); }
+    base.damage.call(this, t, n, src, crit);
+    if (src && src !== t) FX.flash(t.pos.x, t.height * 0.6, t.pos.z, t.mech ? 0xffc04a : 0xff6a4a, crit ? 7 : 3.5, 0.14);
+    if (t === GAME.player && n > 0) FX.screen(0xff2a10, Math.min(0.35, 0.08 + n / 60), 0.3);
+    if (!t.dead && src && src !== t && !this._spell) { const w = this.weapon(src); if (w.inflict && chance(w.inflict[1])) STATUS.apply(t, w.inflict[0], src); }
+  };
+  COMBAT.attack = function (att, tgt) {
+    const w = this.weapon(att); this._flame = !!w.flame; let ok;
+    try { ok = base.attack.call(this, att, tgt); } finally { this._flame = false; }
+    if (ok && w.wt === 'gun' && !w.flame) FX.flash(att.pos.x, att.height * 0.7, att.pos.z, 0xffc870, 5, 0.09);
+    return ok;
+  };
+  COMBAT.shoot = function (kind, from, to, color) {
+    if (this._flame) { AUDIO.hiss(0.2, 0.5); const d = to.clone().sub(from); for (let i = 0; i < 26; i++) { const f = Math.random(); PARTICLES.emit({ x: from.x + d.x * f * 0.3, y: from.y, z: from.z + d.z * f * 0.3, vx: d.x * rnd(1.2, 2.2), vy: rnd(0, 0.6), vz: d.z * rnd(1.2, 2.2), life: rnd(0.35, 0.6), size: 0.3, size1: 0.8, color: chance(0.5) ? 0xff8a2a : 0xffd04a, add: true, drag: 1.5 }); } FX.flash(to.x, 1, to.z, 0xff7a2a, 6, 0.3); return; }
+    if (kind === 'bolt') FX.flash(from.x, from.y, from.z, color ?? 0x4deeea, 4, 0.15);
+    base.shoot.call(this, kind, from, to, color);
+  };
+  COMBAT.cast = function (caster, id, tgt) {
+    if (id !== 'ember' && id !== 'vines') { this._spell = true; try { return base.cast.call(this, caster, id, tgt); } finally { this._spell = false; } }
+    const sp = CONFIG.spells[id], P = GAME.player;
+    if (caster === P) { if (P.fat < sp.fat) { UI.log(T('noFat'), 'bad'); UI.float(T('noFat'), P, '#9ff5f2'); return false; } this.setFat(P, P.fat - sp.fat); }
+    caster.anim.atk = 1; if (tgt !== caster) caster.face = Math.atan2(tgt.pos.x - caster.pos.x, tgt.pos.z - caster.pos.z);
+    if (chance(this.fizzleChance(caster, tgt))) { UI.log(T('logFizzle', this.nameOf(caster)), 'magic'); UI.float(T('fizzle'), caster, '#9ff5f2'); AUDIO.fizzle(); return true; }
+    GAME.bark('cast'); this.provoke(caster, tgt);
+    const from = new THREE.Vector3(caster.pos.x, caster.height * 0.7, caster.pos.z), to = new THREE.Vector3(tgt.pos.x, tgt.height * 0.55, tgt.pos.z);
+    if (id === 'ember') {
+      AUDIO.zap(); AUDIO.hiss(0.15, 0.5); this.shoot('bolt', from, to, 0xff7a2a);
+      const dmg = Math.round((irnd(sp.dmg[0], sp.dmg[1]) + Math.max(0, (caster.wil ?? 5) - 5)) * (1 + this.magOf(caster) * 0.6));
+      this._spell = true; this.damage(tgt, dmg, caster); this._spell = false; if (!tgt.dead) STATUS.apply(tgt, 'burn', caster);
+    } else {
+      AUDIO.slow(); STATUS.apply(tgt, 'root', caster); tgt.path = [];
+      PARTICLES.burst(tgt.pos.x, 0.2, tgt.pos.z, 26, { color: 0x9ad84a, add: true, size: 0.16, life: 1, speed: 1.2, up: 1.5 });
+    }
+    return true;
+  };
+  COMBAT.useItem = function (a, id) {
+    const it = CONFIG.items[id]; if (!it) return false;
+    if (it.bomb) {
+      const tgt = this.hostiles(it.range + 0.5).filter((f) => this.dist(a, f) <= it.range && WORLD.los(a.pos.x, a.pos.z, f.pos.x, f.pos.z)).sort((x, y) => this.dist(a, x) - this.dist(a, y))[0];
+      if (!tgt) { UI.log(T('logBlocked'), 'bad'); return false; }
+      if (!CHAR.remove(id, 1)) return false; a.anim.atk = 1; a.face = Math.atan2(tgt.pos.x - a.pos.x, tgt.pos.z - a.pos.z);
+      const at = tgt.pos.clone(); this.shoot('bullet', new THREE.Vector3(a.pos.x, 1.2, a.pos.z), new THREE.Vector3(at.x, 0.3, at.z), 0xffd27a);
+      GAME.after(0.25, () => {
+        AUDIO.boom(); UI.log(T('logBomb'), 'tech'); GAME.shake = Math.min(1, GAME.shake + 0.4); FX.flash(at.x, 1, at.z, 0xffa040, 10, 0.4); FX.screen(0xffa040, 0.15, 0.25);
+        PARTICLES.burst(at.x, 0.4, at.z, 40, { color: 0xffb04a, add: true, size: 0.3, size1: 0.05, life: 0.7, speed: 4, up: 2 }); PARTICLES.burst(at.x, 0.4, at.z, 18, { color: 0x4a4448, size: 0.6, size1: 1.8, life: 1.6, speed: 1.5, up: 1, alpha: 0.6 });
+        for (const f of [...ACTORS.list]) if (!f.dead && !f.lying && Math.hypot(f.pos.x - at.x, f.pos.z - at.z) < 1.9 && f !== a) { this.provoke(a, f); this.damage(f, irnd(it.dmg[0], it.dmg[1]), a); if (!f.dead && chance(0.4)) STATUS.apply(f, 'burn', a); }
+      });
+      return true;
+    }
+    const ok = base.useItem.call(this, a, id);
+    if (ok && it.cure) STATUS.cure(a);
+    return ok;
+  };
+  COMBAT.update = function (dt) { base.update.call(this, dt); if (!(this.active && GAME.mode === 'tb')) STATUS.tickRt(dt); };
+  COMBAT.startTurn = function (a) { STATUS.tickTurn(a); if (a.dead) { this.turn = a; this.next(); return; } base.startTurn.call(this, a); if (a === GAME.player && a.status.root) UI.log(T('logRooted'), 'bad'); };
+  COMBAT.end = function () { base.end.call(this); for (const a of ACTORS.list) for (const k of ['poison', 'burn', 'root']) { const s = a.status[k]; if (s && s.turns != null) a.status[k] = { t: 3, acc: 0 }; } };
+  COMBAT.costOf = function (a, act) { return act.type === 'special' ? act.ap : base.costOf.call(this, a, act); };
+  COMBAT.rangeOf = function (a, act) { return act.type === 'special' ? 99 : base.rangeOf.call(this, a, act); };
+  COMBAT.hitChance = function (att, tgt, w) { let h = base.hitChance.call(this, att, tgt, w); if (tgt.status && tgt.status.root) h = Math.min(95, h + 10); return h; };
+  // bossarnas och de nya fiendernas drag
+  const alive = (pred) => ACTORS.list.filter((x) => !x.dead && pred(x)).length;
+  COMBAT.aiAction = function (a, tgt) {
+    a.acts = (a.acts || 0) + 1; const f = a.ftype, hpF = a.hp / a.maxHp;
+    if (f === 'slimequeen' && a.acts % 3 === 0 && alive((x) => x.summoner === a) < 3) return { type: 'special', id: 'spawn', ap: 3, target: a };
+    if (f === 'thornqueen') {
+      if (a.acts % 4 === 0 && alive((x) => x.summoner === a) < 2) return { type: 'special', id: 'wolves', ap: 4, target: a };
+      if (!tgt.status.root && chance(0.3)) return { type: 'spell', id: 'vines', target: tgt };
+    }
+    if (f === 'foreman' && hpF < 0.5 && !a.vented) return { type: 'special', id: 'vent', ap: 4, target: a };
+    if (f === 'architect') {
+      if ((hpF < 0.66 && !a.sum1) || (hpF < 0.33 && !a.sum2)) return { type: 'special', id: 'drones', ap: 4, target: a };
+      if (chance(0.25)) return { type: 'spell', id: 'ember', target: tgt };
+    }
+    return base.aiAction.call(this, a, tgt);
+  };
+  COMBAT.doAction = function (a, act, tgt) {
+    if (act.type !== 'special') return base.doAction.call(this, a, act, tgt);
+    a.anim.atk = 1;
+    if (act.id === 'spawn') { UI.log(T('logSummon', this.nameOf(a)), 'bad'); for (let i = 0; i < 2; i++) GAME.summon('slimelet', a); }
+    if (act.id === 'wolves') { UI.log(T('logSummon', this.nameOf(a)), 'bad'); GAME.summon('briarwolf', a); AUDIO.slow(); }
+    if (act.id === 'drones') { if (a.hp / a.maxHp < 0.33) a.sum2 = 1; a.sum1 = 1; UI.log(T('logSummon', this.nameOf(a)), 'bad'); for (let i = 0; i < 2; i++) GAME.summon('drone', a); AUDIO.click(); }
+    if (act.id === 'vent') {
+      a.vented = 1; UI.log(T('logVent', this.nameOf(a)), 'bad'); AUDIO.hiss(0.4, 1.4); GAME.shake = Math.min(1, GAME.shake + 0.3);
+      PARTICLES.burst(a.pos.x, 0.8, a.pos.z, 60, { color: 0xe8e4f0, size: 0.5, size1: 1.6, life: 1.4, speed: 3, up: 0.6, alpha: 0.6 });
+      for (const p of GAME.party()) if (!p.dead && this.dist(a, p) < 2.6) { this.damage(p, irnd(6, 10), a); if (!p.dead) STATUS.apply(p, 'burn', a); }
+    }
+  };
+})();
+// ---------- ACTORS-krokar: kontaktskugga, statusfärger ----------
+(() => {
+  const shadowTex = (() => { const c = ASSETS.C(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const baseMake = ACTORS.make, baseUpdate = ACTORS.update;
+  ACTORS.make = function (o) {
+    const a = baseMake.call(this, o);
+    const s = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: a.body.floaty ? 0.45 : 0.8 })); s.position.y = 0.035; s.scale.setScalar((a.size || 1) * (a.body.heavy ? 1.7 : 1.15)); s.renderOrder = 1; a.mesh.add(s); a.blob = s;
+    const fd = a.ftype && CONFIG.foes[a.ftype]; if (fd && fd.immobile) a.immobile = true; if (fd && fd.aggroR) a.aggroR = fd.aggroR;
+    return a;
+  };
+  ACTORS.update = function (dt, t) { baseUpdate.call(this, dt, t); STATUS.visual(dt); for (const a of this.list) if (a.blob) a.blob.visible = !a.dead && !a.lying; };
+})();
+// ---------- GAME-krokar ----------
+(() => {
+  const C = CHAR, Q = QUESTS, F = () => GAME.flags;
+  const baseEnter = GAME.enterZone, baseOnKill = GAME.onKill, baseSet = QUESTS.set, baseWalk = GAME.walkTo, baseSpawnNpcs = GAME.spawnNpcs;
+  QUESTS.set = function (id, stage, how) {
+    baseSet.call(this, id, stage, how);
+    if (id === 'main' && this.stage('main') >= 7 && !GAME.flags.journalGot) { GAME.flags.journalGot = 1; C.add('journal', 1); UI.log(T('logJournal'), 'info'); GAME.discover('whisperwood'); GAME.discover('undercity'); }
+  };
+  GAME.walkTo = function (c, r) { if (this.player && this.player.status.root) { UI.log(T('logRooted'), 'bad'); return false; } return baseWalk.call(this, c, r); };
+  GAME.spawnNpcs = function (zone) {
+    baseSpawnNpcs.call(this, zone);
+    for (const a of ACTORS.list) {
+      if (a.npc === 'vane' && !this.flags.blightDone) a.aegis = 8;
+      if (a.npc && a.npc.startsWith('worker') && this.flags.penOpen) ACTORS.remove(a);
+    }
+  };
+  GAME.enterZone = function (id, spawnKey, opts) {
+    baseEnter.call(this, id, spawnKey, opts);
+    if (['undercity', 'ashworks', 'whisperwood', 'skydock'].includes(id)) this.bark(id);
+    if (id === 'skydock' && Q.stage('main') === 9) Q.set('main', 10);
+    if (id === 'skydock' && this.flags.blightDone && !this.flags.aegisToldOnce) { this.flags.aegisToldOnce = 1; UI.log(T('logAegisGone'), 'magic'); }
+    MINIMAP.build();
+  };
+  GAME.summon = function (type, near) {
+    const [c0, r0] = ACTORS.tile(near), [c, r] = this.freeNear(c0, r0);
+    const a = ACTORS.make(Object.assign({ kind: 'foe', team: 'enemy', c, r, group: near.group || null, hostile: true, aggro: true, foe: true, summoner: near }, this.foeStats(type)));
+    a.face = near.face; PARTICLES.burst(c, 0.5, r, 16, { color: type === 'drone' ? 0xffc04a : 0x9ad84a, add: true, size: 0.15, life: 0.6, speed: 1.5, up: 1 });
+    if (COMBAT.active && this.mode === 'tb' && !COMBAT.order.includes(a)) COMBAT.order.push(a);
+    return a;
+  };
+  GAME.onKill = function (t) {
+    baseOnKill.call(this, t);
+    const fd = CONFIG.foes[t.ftype];
+    if (fd && fd.split) { UI.log(T('logSplit'), 'info'); for (let i = 0; i < fd.split[1]; i++) this.summon(fd.split[0], t); }
+    if (t.ftype === 'slimequeen') Q.set('slime', 1, 'violent');
+    if (t.npc === 'mott') { this.flags.gone_mott = 1; this.flags.mottDone = 1; if (Q.stage('main') >= 7 && Q.stage('main') < 8) { Q.set('main', 8, 'violent'); this.discover('ashworks'); } }
+    if (t.npc === 'grist') { this.flags.gone_grist = 1; this.flags.gristDone = 1; if (Q.stage('main') < 9 && Q.stage('main') >= 7) Q.set('main', 9, 'violent'); this.discover('skydock'); }
+    if (t.ftype === 'thornqueen') { this.flags.queenGone = 1; this.flags.blightHow = 'violent'; Q.set('blight', 1, 'violent'); }
+    if (t.npc === 'vane') { this.flags.gone_vane = 1; this.flags.vaneDone = 1; if (Q.stage('main') < 11) Q.set('main', 11, 'violent'); CHAR.addXp(200); }
+  };
+  GAME.openPen = function (how) {
+    this.flags.penOpen = 1; if (how === 'key') C.remove('shiftkey', 1);
+    const o = WORLD.objects.find((x) => x.def.kind === 'shiftlock'); if (o) { o.open = true; if (o.bars) o.bars.visible = false; }
+    AUDIO.door(); Q.set('strike', 1, how === 'key' ? 'stealth' : how); C.addXp(60); UI.log(T('logWorkers'), 'good');
+    this.pendingAfter = () => { for (const a of ACTORS.list) if (a.npc && a.npc.startsWith('worker')) { a.path = WORLD.path(Math.round(a.pos.x), Math.round(a.pos.z), 17, 27, null) || []; this.after(6, () => ACTORS.remove(a)); } };
+  };
+  GAME.calmQueen = function (how) {
+    if (how === 'magic') C.remove('crystal', 3); else C.remove('gear', 2);
+    this.flags.queenGone = 1; this.flags.blightHow = how; Q.set('blight', 1, how); C.addXp(120); AUDIO.heal(); UI.log(T('logQueenCalm'), 'magic');
+    const q = ACTORS.list.find((a) => a.ftype === 'thornqueen' && !a.dead), zs = this.zoneState();
+    if (q) { PARTICLES.burst(q.pos.x, 1.5, q.pos.z, 50, { color: 0x9aff8a, add: true, size: 0.2, life: 1.6, speed: 2, up: 1.5 }); ACTORS.remove(q); if (!zs.dead.includes(q.zid)) zs.dead.push(q.zid); }
+  };
+  GAME.openGangway = function (how) {
+    this.flags.gangwayOpen = 1; this.flags.gangwayHow = how; const o = WORLD.objects.find((x) => x.def.kind === 'gangway'); if (o) { o.open = true; if (o.bars) o.bars.visible = false; }
+    AUDIO.door(); C.addXp(30);
+  };
+  GAME.vane = function (kind) {
+    const v = ACTORS.list.find((a) => a.npc === 'vane');
+    if (kind === 'pers') {
+      this.flags.vaneDone = 1; this.flags.gone_vane = 1; Q.set('main', 11, 'diplomatic'); C.addXp(300);
+      this.pendingAfter = () => { UI.log(T('logVaneYield'), 'good'); this.dismissGroup('sovereign'); if (v) { v.path = WORLD.path(Math.round(v.pos.x), Math.round(v.pos.z), 20, 11, null) || []; this.after(4, () => ACTORS.remove(v)); } };
+      return;
+    }
+    if (kind === 'magic' && v) { v.aegis = 0; COMBAT.setHp(v, Math.round(v.hp * 0.6)); AUDIO.zap(); FX.screen(0x4deeea, 0.3, 0.4); C.addXp(80); }
+    if (kind === 'tech') { for (const a of ACTORS.list) if (a.ftype === 'drone' && a.group === 'sovereign' && !a.dead) { a.dead = true; a.path = []; PARTICLES.burst(a.pos.x, 1.2, a.pos.z, 12, { color: 0xffc04a, add: true, size: 0.12, life: 0.6, speed: 2 }); } if (v) v.noSummon = true; AUDIO.jam(); C.addXp(80); }
+    this.pendingAfter = () => { if (v) COMBAT.aggroGroup(v); };
+  };
+  // drönare kan inte kallas in när tekniken har stängt av dem
+  const baseSummon = GAME.summon; GAME.summon = function (type, near) { if (type === 'drone' && near.noSummon) return null; return baseSummon.call(this, type, near); };
+})();
+// ---------- minikarta och uppdragsspårare ----------
+const MINIMAP = {
+  base: null, size: 336, acc: 0, seenAcc: 0,
+  colorOf(ch) {
+    if (ch === '0') return null; if (ch === '~') return '#2a4a6a'; if (ch === 'o') return '#3a6a2a'; if (ch === '^') return '#d85a1a';
+    if (ch === '#' || ch === 'B' || ch === 'W' || ch === 'Y' || ch === 'N') return '#4a3e3a'; if (ch === 'T' || ch === 'b' || ch === 'h') return '#1e3a24';
+    if (ch === '%' || ch === 'K' || ch === 'x' || ch === 'A' || ch === 'P' || ch === 'L' || ch === 'R' || ch === 'S' || ch === 'F' || ch === 'g') return '#6a5a48';
+    if (ch === 'E') return '#ffd28a'; return { '.': '#4a5a32', ':': '#6a5236', ',': '#6a6460', '_': '#7a5a3a', '=': '#5a5250', u: '#3a3a50', k: '#4a4a50', m: '#4a4a56', r: '#5a5a40' }[ch] || '#5a5040';
+  },
+  seen() { const zs = GAME.zoneState(); if (!zs.seen || zs.seen.length !== WORLD.W * WORLD.H) zs.seen = '0'.repeat(WORLD.W * WORLD.H); return zs; },
+  build() {
+    const W = WORLD.W, H = WORLD.H, k = Math.floor(this.size / Math.max(W, H)); this.k = k; this.ox = (this.size - W * k) / 2; this.oy = (this.size - H * k) / 2;
+    const c = this.base || (this.base = ASSETS.C(this.size, this.size)), g = c.getContext('2d'); g.clearRect(0, 0, this.size, this.size);
+    for (let r = 0; r < H; r++) for (let x = 0; x < W; x++) { const col = this.colorOf(WORLD.ch(x, r)); if (col) { g.fillStyle = col; g.fillRect(this.ox + x * k, this.oy + r * k, k, k); } }
+    g.fillStyle = '#3a2e2a'; for (const b of WORLD.def.buildings) g.fillRect(this.ox + b.x * k, this.oy + b.z * k, b.w * k, b.d * k);
+    g.strokeStyle = '#8a7a6a'; g.lineWidth = 1.5; for (const b of WORLD.def.buildings) g.strokeRect(this.ox + b.x * k + 0.5, this.oy + b.z * k + 0.5, b.w * k - 1, b.d * k - 1);
+    this.acc = 0; this.reveal(true);
+  },
+  reveal(force) {
+    const P = GAME.player; if (!P) return; const zs = this.seen(), W = WORLD.W, H = WORLD.H, pc = Math.round(P.pos.x), pr = Math.round(P.pos.z), R = WORLD.def.dark ? 6 : 9; let s = zs.seen, ch = false;
+    const arr = s.split('');
+    for (let r = Math.max(0, pr - R); r <= Math.min(H - 1, pr + R); r++) for (let c = Math.max(0, pc - R); c <= Math.min(W - 1, pc + R); c++) if ((c - pc) ** 2 + (r - pr) ** 2 <= R * R && arr[r * W + c] !== '1') { arr[r * W + c] = '1'; ch = true; }
+    if (ch || force) zs.seen = arr.join('');
+  },
+  draw() {
+    const cv = $('minimap'); if (!cv || !this.base || !GAME.player) return; const g = cv.getContext('2d'), k = this.k, W = WORLD.W, s = this.seen().seen;
+    g.fillStyle = '#07060a'; g.fillRect(0, 0, this.size, this.size); g.drawImage(this.base, 0, 0);
+    g.fillStyle = 'rgba(7,6,10,.94)'; for (let i = 0; i < s.length; i++) if (s[i] !== '1') g.fillRect(this.ox + (i % W) * k, this.oy + ((i / W) | 0) * k, k, k);
+    const dot = (x, z, col, rad) => { g.fillStyle = col; g.beginPath(); g.arc(this.ox + (x + 0.5) * k, this.oy + (z + 0.5) * k, rad, 0, 7); g.fill(); };
+    for (const st of WORLD.chests) if (!st.opened && s[st.def.r * W + st.def.c] === '1') dot(st.def.c, st.def.r, '#e8b04a', k * 0.35);
+    for (const st of WORLD.objects) { const [c, r] = (st.def.tiles || [[st.def.c, st.def.r]])[0]; if (s[r * W + c] === '1') dot(c, r, '#4deeea', k * 0.35); }
+    for (const a of ACTORS.list) {
+      if (a.dead || a === GAME.player) continue; const c = Math.round(a.pos.x), r = Math.round(a.pos.z); if (s[r * W + c] !== '1') continue;
+      dot(a.pos.x, a.pos.z, a.team === 'party' ? '#2bd38f' : a.hostile ? '#ff4a3a' : a.npc ? '#ffd24a' : '#c8b070', k * (a.npc ? 0.5 : 0.42));
+    }
+    const P = GAME.player; g.save(); g.translate(this.ox + (P.pos.x + 0.5) * k, this.oy + (P.pos.z + 0.5) * k); g.rotate(-P.face + Math.PI); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, -k * 0.9); g.lineTo(k * 0.6, k * 0.6); g.lineTo(-k * 0.6, k * 0.6); g.closePath(); g.fill(); g.stroke(); g.restore();
+  },
+  tracker() {
+    const el = $('tracker'); if (!el) return; const m = QUESTS.stage('main'); let h = '';
+    if (QUESTS.has('main') && !QUESTS.done('main')) h += `<b>${esc(T('q_main'))}</b>${esc(T('q_main_' + m))}`;
+    const side = QUESTS.order.filter((id) => id !== 'main' && QUESTS.active(id)).slice(0, 3);
+    for (const id of side) h += `<div class="tq">◆ ${esc(T('q_' + id))}</div>`;
+    if (el.innerHTML !== h) el.innerHTML = h;
+  },
+  update(dt) {
+    if (GAME.state !== 'play' || !GAME.player) return;
+    this.seenAcc -= dt; if (this.seenAcc <= 0) { this.seenAcc = 0.3; this.reveal(); }
+    this.acc -= dt; if (this.acc <= 0) { this.acc = 0.2; this.draw(); this.tracker(); }
+  },
+  click(e) {
+    const cv = $('minimap'), b = cv.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * this.size, y = (e.clientY - b.top) / b.height * this.size;
+    const c = Math.floor((x - this.ox) / this.k), r = Math.floor((y - this.oy) / this.k); if (!WORLD.inside(c, r)) return;
+    if (this.seen().seen[r * WORLD.W + c] === '1') GAME.walkTo(c, r);
+  },
+};
+$('minimap').addEventListener('click', (e) => MINIMAP.click(e));
+(() => {
+  const baseShow = UI.showScreen, baseUpd = UI.update;
+  UI.showScreen = function (id) { baseShow.call(this, id); this.show('mini', !id); };
+  UI.update = function (dt) { baseUpd.call(this, dt); MINIMAP.update(dt); };
+  // statusmarkeringar i följeslagarlistan och på spelarens namn
+  const baseRefresh = UI.refreshHud;
+  UI.refreshHud = function () {
+    baseRefresh.call(this); const P = GAME.player; if (!P) return;
+    const el = $('hud-name'); if (!el) return; const tags = ['poison', 'burn', 'root', 'slow', 'shield'].filter((k) => P.status[k]).map((k) => `<span class="st-tag st-${k}">${esc(T('st_' + k))}</span>`).join('');
+    const old = el.querySelector('.st-tags'); if (old) old.remove(); if (tags) el.insertAdjacentHTML('beforeend', `<span class="st-tags">${tags}</span>`);
+  };
+})();
+// statusmarkeringar uppdateras även när de löper ut
+(() => { let acc = 0, sig = ''; const base = UI.update; UI.update = function (dt) { base.call(this, dt); acc -= dt; if (acc <= 0 && GAME.state === 'play' && GAME.player) { acc = 0.4; const s = Object.keys(GAME.player.status).filter((k) => GAME.player.status[k]).join(); if (s !== sig) { sig = s; UI.refreshHud(); } } }; })();
 // ---------- start ----------
 addEventListener('resize', resize); resize();
 $('btn-new').onclick = () => { AUDIO.init(); AUDIO.ui(); UI.openCreate(); };
@@ -3388,7 +4738,7 @@ $('btn-mute').style.opacity = AUDIO.muted ? 0.45 : 1;
 $('boot-msg').remove();
 UI.toTitle();
 loop();
-window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, STATUS, FX, MINIMAP, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 window.__aiBooted = true;
 </script>
 </body>

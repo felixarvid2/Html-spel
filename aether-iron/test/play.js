@@ -101,7 +101,7 @@ const path = require('path');
   const maps = await page.evaluate(() => {
     const { WORLD, CONFIG, GAME } = window.__game, bad = [];
     for (const [id, def] of Object.entries(CONFIG.zones)) {
-      GAME.flags = { gateOpen: 1, drainOpen: 1, depotOpen: 1 };
+      GAME.flags = { gateOpen: 1, drainOpen: 1, depotOpen: 1, penOpen: 1, gangwayOpen: 1 };
       WORLD.build(id); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
       const W = WORLD.W, H = WORLD.H, seen = new Uint8Array(W * H), q = [];
       for (const sp of Object.values(def.spawns)) { if (WORLD.blocked(sp[0], sp[1])) bad.push(`${id}: spawn ${sp} blocked`); else { seen[sp[1] * W + sp[0]] = 1; q.push(sp); } }
@@ -111,7 +111,7 @@ const path = require('path');
       for (const f of def.foes) if (!near(f.c, f.r)) bad.push(`${id}: foe ${f.id}`);
       for (const c of def.chests) if (!near(c.c, c.r)) bad.push(`${id}: chest ${c.id}`);
       for (const p of def.pickups) if (!seen[p.r * W + p.c]) bad.push(`${id}: pickup ${p.id}`);
-      for (const o of def.objects) for (const [c, r] of o.tiles || [[o.c, o.r]]) if (!near(c, r)) bad.push(`${id}: object ${o.kind}`);
+      for (const o of def.objects) if (!(o.tiles || [[o.c, o.r]]).some(([c, r]) => near(c, r))) bad.push(`${id}: object ${o.kind}`);
       for (const e of def.exits) for (const [c, r] of e.tiles) if (!seen[r * W + c]) bad.push(`${id}: exit ${e.to} ${c},${r}`);
     }
     // stängd stadsport: utifrån nås bara vakten, porten och kloaken
@@ -120,6 +120,11 @@ const path = require('path');
     if (p1) bad.push('blackford: city reachable with the gate shut');
     GAME.flags = { drainOpen: 1 }; WORLD.build('blackford'); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
     if (!WORLD.path(17, 31, 17, 20, null)) bad.push('blackford: drain does not lead into the city');
+    // låsta platser i akt II: arbetarfållan bakom skifteslåset, Sovereign bakom landgången
+    GAME.flags = {}; WORLD.build('ashworks'); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
+    if (WORLD.path(17, 27, 30, 19, null)) bad.push('ashworks: the workers\' pen is open without the shift lock');
+    WORLD.build('skydock'); WORLD.populate({ dead: [], opened: [], unlocked: [], taken: [] });
+    if (WORLD.path(2, 11, 35, 11, null)) bad.push('skydock: the Sovereign is reachable with the gangway shut');
     GAME.flags = {};
     return bad;
   });
@@ -263,15 +268,100 @@ const path = require('path');
     if (!DIALOGUE.open) throw new Error('Silas never reached: ' + errs.slice(-3).join(' | '));
     out.silasOpts = t.opts(); t.pick('o.silas.tech'); out.bound = !!GAME.flags.colossusBound; out.node = DIALOGUE.st.node; t.pick('o.any.attack'); out.closed = !DIALOGUE.open; window.__game.step(10);
     out.fight = t.fight(); out.main7 = QUESTS.stage('main'); out.how = GAME.quests.main.how;
-    t.useObject('altar'); out.altarOpts = t.opts(); t.pick('o.altar.guild'); window.__game.step(80);
-    out.state = GAME.state; out.end = !document.getElementById('screen-end').classList.contains('hidden'); out.endText = document.getElementById('end-box').textContent.slice(0, 80);
-    out.done = window.__game.QUESTS.order.filter((q) => window.__game.QUESTS.done(q)); out.heals = t.heals; out.level = CHAR.s.level;
+    out.journal = CHAR.count('journal'); out.known = ['undercity', 'whisperwood'].every((z) => GAME.flags['disc_' + z]);
+    t.useObject('altar'); out.altarNode = DIALOGUE.st.node; t.pick('leave'); out.notEnd = GAME.state === 'play';
+    out.heals = t.heals; out.level = CHAR.s.level;
     return out;
   });
   if (ruins) {
     check(ruins.main6 === 6 && ruins.dark === 1, 'entering the sunken ruins advances the main quest');
     check(ruins.silasOpts.includes('o.silas.tech') && ruins.bound && ruins.fight.left === 0 && ruins.main7 === 7 && ruins.how === 'technical', 'a Tech-leaning character jams the Colossus and defeats Silas ' + JSON.stringify(ruins.fight));
-    check(ruins.state === 'end' && ruins.end && ruins.done.includes('main') && ruins.done.length >= 5, 'the altar ending shows the end screen with resolved quests ' + JSON.stringify({ done: ruins.done, lvl: ruins.level, heals: ruins.heals, txt: ruins.endText }));
+    check(ruins.journal === 1 && ruins.known && ruins.altarNode === 'vision' && ruins.notEnd, 'Act II begins: Silas\'s journal points to the Undercity and the Whisperwood; the altar shows a vision instead of ending the game ' + JSON.stringify({ j: ruins.journal, k: ruins.known, n: ruins.altarNode, lvl: ruins.level }));
+  }
+  await shot(page, 'ruins');
+
+  // ---------- akt II: Undercity ----------
+  // hjälpare: prata med någon och slåss mot det som står i vägen tills samtalet öppnas
+  await page.evaluate(() => { const t = window.__t, { DIALOGUE } = window.__game; t.talkFight = (npc) => { const errs = []; for (let k = 0; k < 8 && !DIALOGUE.open; k++) { try { t.talkTo(npc); } catch (e) { errs.push(e.message); } if (!DIALOGUE.open) errs.push(JSON.stringify(t.fight())); } if (!DIALOGUE.open) throw new Error(npc + ' never reached: ' + errs.slice(-3).join(' | ')); }; });
+  const under = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, COMBAT, DIALOGUE, ACTORS } = window.__game, t = window.__t, out = {};
+    t.zone('blackford'); t.useObject('hatch'); t.pick('o.hatch.down'); t.run(() => WORLD.id === 'undercity' && GAME.player, 400); window.__game.step(5);
+    out.zone = WORLD.id; out.mini = !document.getElementById('mini').classList.contains('hidden');
+    // gift och motgift
+    const P = GAME.player, hp0 = P.hp; window.__game.STATUS.apply(P, 'poison'); window.__game.step(90); out.poisonDmg = hp0 - P.hp; out.tag = !!document.querySelector('.st-tag');
+    CHAR.add('antidote', 1); COMBAT.useItem(P, 'antidote'); out.cured = !P.status.poison;
+    // Mott ger slemuppdraget; slemdrottningen delar sig när hon dör
+    t.talkFight('mott'); t.pick('o.mott.favor'); DIALOGUE.close(); out.slime0 = QUESTS.stage('slime');
+    let splits = 0; const baseSummon = GAME.summon; GAME.summon = function (type, near) { if (type === 'slime' || type === 'slimelet') splits++; return baseSummon.call(this, type, near); };
+    out.fight = t.fight(40000); GAME.summon = baseSummon; out.splits = splits; out.slime1 = QUESTS.stage('slime');
+    t.talkFight('mott'); out.mottOpts = t.opts(); t.pick('o.mott.done'); DIALOGUE.close(); out.slimeDone = QUESTS.done('slime'); out.main8 = QUESTS.stage('main'); out.ash = !!GAME.flags.disc_ashworks;
+    return out;
+  });
+  if (under) {
+    check(under.zone === 'undercity' && under.mini, 'the hatch in Blackford leads down into the Undercity; the minimap is shown ' + JSON.stringify({ z: under.zone }));
+    check(under.poisonDmg > 0 && under.tag && under.cured, 'poison hurts over time, shows a status tag and an antidote cures it ' + under.poisonDmg);
+    check(under.slime0 === 0 && under.fight.left === 0 && under.splits >= 2 && under.slime1 === 1, 'the slime queen splits into slimes when she dies ' + JSON.stringify({ f: under.fight, s: under.splits }));
+    check(under.slimeDone && under.main8 === 8 && under.ash, 'Mott pays for the slimes and tells where the Architect builds: the Ashworks ' + JSON.stringify({ o: under.mottOpts, m: under.main8 }));
+  }
+  await shot(page, 'undercity');
+
+  // ---------- Ashworks ----------
+  const ash = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, DIALOGUE } = window.__game, t = window.__t, out = {};
+    t.zone('ashworks'); out.zone = WORLD.id; out.calm = t.hostiles().filter((h) => h.group === 'foundry' && h.aggro).length === 0;
+    t.useObject('shiftlock'); t.pick('o.shiftlock.wire'); window.__game.step(10); out.pen = !!GAME.flags.penOpen; out.strike = QUESTS.stage('strike');
+    t.talkFight('tamsin'); out.tOpts = t.opts(); t.pick('o.tamsin.join'); out.tNode = DIALOGUE.st.node; DIALOGUE.close(); out.strikeDone = QUESTS.done('strike'); out.flamer = CHAR.s.schem.includes('sch_flamer') || CHAR.count('sch_flamer') > 0;
+    t.talkFight('grist'); t.pick('o.grist.arch'); out.gOpts = t.opts(); t.pick('o.grist.free'); DIALOGUE.close();
+    out.main9 = QUESTS.stage('main'); out.pass = CHAR.count('dockpass'); out.sky = !!GAME.flags.disc_skydock;
+    return out;
+  });
+  if (ash) {
+    check(ash.zone === 'ashworks' && ash.pen && ash.strike === 1, 'Repair 3 rewires the shift lock and frees the workers in the Ashworks');
+    check(ash.strikeDone && ash.tNode === 'full' && ash.flamer, 'Tamsin thanks you with the flamer schematic; the party is full so she stays ' + JSON.stringify({ o: ash.tOpts, n: ash.tNode }));
+    check(ash.gOpts.includes('o.grist.free') && ash.main9 === 9 && ash.pass === 1 && ash.sky, 'with the workers free, Foreman Grist hands over the dock pass to the Skydock ' + JSON.stringify(ash.gOpts));
+  }
+  await shot(page, 'ashworks');
+
+  // ---------- Whisperwood ----------
+  const wood = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, DIALOGUE, ACTORS } = window.__game, t = window.__t, out = {};
+    t.zone('whisperwood'); out.zone = WORLD.id;
+    t.talkFight('bramble'); t.pick('o.bramble.help'); DIALOGUE.close(); out.blight0 = QUESTS.has('blight');
+    // en nivåpoäng i Reparation och två kugghjul räcker för att laga hjärtträdets rötter
+    out.spent = CHAR.spendSkill('repair'); if (CHAR.count('gear') < 2) CHAR.add('gear', 2);
+    out.queen = !!ACTORS.list.find((a) => a.ftype === 'thornqueen' && !a.dead);
+    for (let k = 0; k < 6 && !DIALOGUE.open; k++) { try { t.useObject('hearttree'); } catch (e) { t.fight(); } }
+    out.treeOpts = DIALOGUE.open ? t.opts() : []; t.pick('o.hearttree.tech'); DIALOGUE.close();
+    out.queenGone = !ACTORS.list.find((a) => a.ftype === 'thornqueen' && !a.dead) && !!GAME.flags.queenGone;
+    t.talkFight('bramble'); t.pick('o.bramble.done'); DIALOGUE.close(); out.blightDone = QUESTS.done('blight') && !!GAME.flags.blightDone; out.tome = CHAR.count('tome_ember');
+    return out;
+  });
+  if (wood) check(wood.zone === 'whisperwood' && wood.blight0 && wood.queen && wood.spent && wood.treeOpts.includes('o.hearttree.tech') && wood.queenGone && wood.blightDone && wood.tome === 1,
+    'Whisperwood: Repair 4 and two gears heal the heart tree, the Thorn Queen fades and Bramble gives an ember tome ' + JSON.stringify(wood));
+  await shot(page, 'whisperwood');
+
+  // ---------- Skydock och slutet ----------
+  const sky = await ev(page, () => {
+    const { GAME, CHAR, QUESTS, WORLD, COMBAT, DIALOGUE, ACTORS } = window.__game, t = window.__t, out = {};
+    t.zone('skydock'); out.zone = WORLD.id; out.main10 = QUESTS.stage('main');
+    const v = t.actor('vane'); out.aegis = v ? v.aegis || 0 : -1;
+    for (let k = 0; k < 6 && !DIALOGUE.open; k++) { try { t.useObject('gangway'); } catch (e) { t.fight(); } }
+    t.pick('o.gangway.pass'); out.gangway = !!GAME.flags.gangwayOpen;
+    t.talkFight('vane'); out.vOpts = t.opts(); out.apt = CHAR.apt();
+    const tech = [...document.querySelectorAll('#dlg-opts .opt')][DIALOGUE.st.opts.findIndex((o) => o.t === 'o.vane.tech')];
+    if (tech && !tech.disabled) { t.pick('o.vane.tech'); out.how = 'tech'; } else { t.pick('o.any.attack'); out.how = 'fight'; }
+    DIALOGUE.close(); window.__game.step(10); out.drones = ACTORS.list.filter((a) => a.ftype === 'drone' && a.group === 'sovereign' && !a.dead).length;
+    out.fight = t.fight(40000); out.main11 = QUESTS.stage('main'); out.vaneDead = !t.actor('vane');
+    t.useObject('heart'); out.hOpts = t.opts(); t.pick('o.heart.people'); window.__game.step(80);
+    out.state = GAME.state; out.end = !document.getElementById('screen-end').classList.contains('hidden'); out.endText = document.getElementById('end-box').textContent.slice(0, 90);
+    out.done = QUESTS.order.filter((q) => QUESTS.done(q)); out.heals = t.heals; out.level = CHAR.s.level;
+    return out;
+  });
+  if (sky) {
+    check(sky.zone === 'skydock' && sky.main10 === 10 && sky.aegis === 0 && sky.gangway, 'the Skydock: the dock pass opens the gangway; with the blight lifted Vane has no aegis ' + JSON.stringify({ m: sky.main10, a: sky.aegis }));
+    check(sky.fight.left === 0 && sky.main11 === 11 && sky.vaneDead && (sky.how !== 'tech' || sky.drones === 0), 'Architect Vane is defeated on the Sovereign (' + sky.how + ', aptitude ' + sky.apt + ') ' + JSON.stringify(sky.fight));
+    check(sky.hOpts.includes('o.heart.guild') && sky.hOpts.includes('o.heart.people') && sky.state === 'end' && sky.end && sky.done.includes('main') && sky.done.length >= 9,
+      'the heart engine offers the Guild and the people\'s ending; the end screen lists resolved quests ' + JSON.stringify({ o: sky.hOpts, done: sky.done, lvl: sky.level, heals: sky.heals, txt: sky.endText }));
   }
   await shot(page, 'end');
 
