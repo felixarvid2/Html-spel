@@ -293,6 +293,8 @@ const path = require('path');
     const P = GAME.player, hp0 = P.hp; window.__game.STATUS.apply(P, 'poison'); window.__game.step(90); out.poisonDmg = hp0 - P.hp; out.tag = !!document.querySelector('.st-tag');
     CHAR.add('antidote', 1); COMBAT.useItem(P, 'antidote'); out.cured = !P.status.poison;
     // Mott ger slemuppdraget; slemdrottningen delar sig när hon dör
+    // ställ figuren bredvid Mott så att vägen dit inte går förbi cisternen (då kan slemdrottningen dö för tidigt)
+    { const m = t.actor('mott'), [mc, mr] = ACTORS.tile(m); for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const c = mc + dc, r = mr + dr; if (!WORLD.blocked(c, r) && !ACTORS.at(c, r)) { P.path = null; P.pos.x = c; P.pos.z = r; break; } } window.__game.step(2); }
     t.talkFight('mott'); t.pick('o.mott.favor'); DIALOGUE.close(); out.slime0 = QUESTS.stage('slime');
     let splits = 0; const baseSummon = GAME.summon; GAME.summon = function (type, near) { if (type === 'slime' || type === 'slimelet') splits++; return baseSummon.call(this, type, near); };
     out.fight = t.fight(40000); GAME.summon = baseSummon; out.splits = splits; out.slime1 = QUESTS.stage('slime');

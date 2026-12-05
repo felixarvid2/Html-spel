@@ -5694,7 +5694,8 @@ const SAVES = (() => {
 // sparningen får tid och bild; laddning utan angiven plats tar den senaste
 {
   const baseSnap = GAME.snapshot;
-  GAME.snapshot = function () { const d = baseSnap.call(this); d.savedAt = Date.now(); if (SAVES.pendingThumb) d.thumb = SAVES.pendingThumb; return d; };
+  // snabb- och autosparningar får också en bild, men bara när spelet syns (inte mitt i ett områdesbyte)
+  GAME.snapshot = function () { const d = baseSnap.call(this); d.savedAt = Date.now(); const th = SAVES.pendingThumb || (this.state === 'play' && this.player && !UI.panel && WORLD.id !== 'road' ? SAVES.thumb() : null); if (th) d.thumb = th; return d; };
   const baseLoad = GAME.load;
   GAME.load = function () {
     if (CONFIG.saveKey !== SAVES.keys[0]) return baseLoad.call(this);
