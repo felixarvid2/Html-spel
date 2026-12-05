@@ -35,18 +35,28 @@ på startskärmen, tangenten `L` eller `?lang=sv` i adressen. Valet sparas i web
 | P / I / C / J / M | Figur, packning, tillverkning, uppdragslogg och bestiarium, världskarta |
 | R | Vila (8 timmar, inte nära fiender) |
 | X | Smyg |
-| F5 / F9 | Spara / ladda |
+| F5 / F9 | Snabbspara / ladda den senaste sparningen |
 | L | Byt språk |
 | V | Ljud av/på |
+| H | Kontroller och tips (finns också i menyn) |
+| Klick på dialogtexten, Space | Visa hela repliken direkt |
 
 Spelet sparar automatiskt när du byter område, efter strid och när ett uppdrag går framåt. *Continue* på
-startskärmen laddar senaste sparningen.
+startskärmen och `F9` laddar den senaste sparningen.
+
+### Sparade spel
+
+*Save* och *Load* i menyn (`Esc`) öppnar sparplatserna: tre egna platser och en för snabb- och autosparning.
+Varje rad visar en liten bild av spelet när du sparade, figurens namn och nivå, området, speltiden och datum.
+Att skriva över eller radera en sparning frågar först.
+
+![Sparplatserna med bilder, namn, nivå, område och speltid](docs/saves.jpg)
 
 ### Inställningar
 
 *Settings* i menyn (`Esc`) har volym för allt, musik, effekter och miljöljud, grafikkvalitet (låg stänger av
 skuggor, glöd och de flesta partiklar för långsamma enheter; mobiler börjar på mellan), skakande kamera,
-skadesiffror, gränssnittets storlek (90, 100 eller 115 %), turbaserad strid som standard och tips för nya
+skadesiffror, framskriven dialogtext, gränssnittets storlek (90, 100 eller 115 %), turbaserad strid som standard och tips för nya
 spelare. Inställningarna sparas i webbläsaren.
 
 Tipsen dyker upp en gång var när de behövs: hur du går, när den första striden börjar, när livet är lågt, vid ny
@@ -98,6 +108,10 @@ träffar ger större siffror och skakning. Närstrid lämnar en huggbåge i luft
 (olja för maskiner) och ett dammoln, och trasiga maskiner ryker. Ett rött utropstecken visar när en fiende får
 syn på dig.
 
+Figurerna anfaller olika beroende på vapen: skjutvapen höjs med båda händerna och studsar av rekylen,
+besvärjelser och eterbågar lyfter armarna med glödande, gnistrande händer, och tunga vapen (yxor, hammare,
+tvåhandsvapen) svingas över huvudet med kroppen i rörelsen.
+
 **Tillstånd** visas som etiketter vid livmätaren och som färg och partiklar på figuren:
 
 | Tillstånd | Gör | Källor |
@@ -145,6 +159,13 @@ blottat skelett, ett vält styrhus, en motorgondol vars propeller fortfarande sn
 Musiken har ett tema per område: en vals på heden, en speldosa i Blackford, maskintakt på stationen, långsamma
 klockor i ruinerna, mörk ton under staden, städslag i gjuteriet, harpa i skogen och luftiga ackord på
 luftdockan. Under strid går tempot upp och trummor kommer in.
+
+### Dialog
+
+Repliker skrivs fram bokstav för bokstav med en röst per person: ett kort ljud var tredje bokstav, med samma
+tonhöjd och klang varje gång du pratar med samma person. Klicka på texten eller tryck Space för att se allt
+direkt, eller stäng av framskrivningen i inställningarna. En pratbubbla svävar över den som har något du inte
+har hört än och försvinner när du har frågat om allt.
 
 Uppdrag (Quest Log, `J`), de flesta med flera lösningar. Spårningen till höger under minikartan visar nästa steg.
 
@@ -254,8 +275,10 @@ löser ångpannan och skulden, sparar och laddar, slåss mot råttorna turbasera
 dödar Sörjans moder (som delar sig), får Motts hjälp, befriar arbetarna i gjuteriet, helar hjärtträdet,
 öppnar landgången, besegrar Arkitekten och väljer arbetarnas slut. Till sist provar det inställningarna,
 packningen, stridskänslan (blink, knuff, paus), bestiariet, tipsen, vattnet, folket och fåglarna i Blackford,
-musiken per område och slutskärmens statistik, och kontrollerar mobillayouten (även inställningar, packning och
-bestiarium) och att konsolen är fri från fel.
+musiken per område och slutskärmens statistik. Ett tredje varv testar pratbubblan och att den försvinner,
+framskriven dialogtext (och direkt text med inställningen av), sparplatserna (bild, fyra rader, fråga innan
+överskrivning, laddning), hjälpen med `H` och anfallsposerna. Till sist kontrolleras mobillayouten (även
+inställningar, packning, bestiarium, sparplatser och hjälp) och att konsolen är fri från fel.
 
 ![Dialog med Professor Wren vid vraket](docs/dialogue.jpg)
 

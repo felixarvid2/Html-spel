@@ -1416,6 +1416,8 @@ const AUDIO = (() => {
     hum() { if (!ctx) return; const t = ctx.currentTime; [523, 659, 784].forEach((f, i) => osc('sine', f, t + i * 0.06, 1.1, 0.06, sfx, 0.08)); },
     fizzle() { if (!ctx) return; const t = ctx.currentTime; const o = osc('sawtooth', 600, t, 0.35, 0.08); o.frequency.exponentialRampToValueAtTime(70, t + 0.35); nz(t, 0.4, 0.1, 'highpass', 4000, 1); },
     jam() { if (!ctx) return; const t = ctx.currentTime; osc('square', 300, t, 0.03, 0.12); osc('square', 180, t + 0.06, 0.04, 0.1); nz(t + 0.1, 0.25, 0.1, 'highpass', 3000, 0.7); },
+    // korta, tonande stavelser när någon pratar; varje person har sin egen grundton och klang
+    voice(f, type = 'square') { if (!ctx) return; const t = ctx.currentTime; const o = osc(type, f, t, 0.055, type === 'square' ? 0.018 : 0.04, sfx, 0.004); o.frequency.exponentialRampToValueAtTime(f * rnd(0.82, 1.22), t + 0.05); },
     blip() { if (!ctx) return; const t = ctx.currentTime; osc('triangle', rnd(420, 620), t, 0.05, 0.05); },
     pickup() { if (!ctx) return; const t = ctx.currentTime; [660, 880, 1320].forEach((f, i) => osc('triangle', f, t + i * 0.06, 0.25, 0.08)); },
     coins() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 5; i++) osc('sine', rnd(2400, 3600), t + i * 0.05 + Math.random() * 0.02, 0.12, 0.05); },
@@ -5528,6 +5530,309 @@ document.head.insertAdjacentHTML('beforeend', `<style>
     #tipbox { top: auto; bottom: calc(var(--ui, 1) * 250px); grid-template-columns: 1fr auto; } #tipbox b { grid-column: 1 / -1; }
   }
 </style>`);
+/* ===================== DIALOGEN: FRAMSKRIVEN TEXT, RÖSTER, MARKERINGAR == */
+addText({
+  setType: ['Animated dialogue text', 'Framskriven dialogtext'],
+  talkNew: ['Has something new to say', 'Har något nytt att säga'],
+});
+if (SETTINGS.get('typeText') === undefined) SETTINGS.set('typeText', true);
+// röst per person: grundton och klang räknas fram ur namnet så att samma person alltid låter likadant
+const VOICES = (() => {
+  const fixed = { wren: [150, 'triangle'], holloway: [110, 'square'], molly: [260, 'triangle'], hilda: [190, 'square'], seraphine: [300, 'sine'], silas: [125, 'sawtooth'], mott: [95, 'square'], wick: [140, 'triangle'], grist: [80, 'sawtooth'], bramble: [330, 'sine'], tamsin: [240, 'square'], vane: [210, 'sine'] };
+  return (id, object) => {
+    if (object) return [520, 'sine', 0.6];
+    if (fixed[id]) return [...fixed[id], 1];
+    let h = 0; for (const ch of id || 'x') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return [110 + (h % 180), ['square', 'triangle', 'sine'][h % 3], 1];
+  };
+})();
+const TYPER = (() => {
+  const T0 = { nodes: [], full: [], total: 0, shown: 0, active: false, voice: null, last: 0 };
+  const el = () => $('dlg-text');
+  const P = {
+    st: T0,
+    start() {
+      const root = el(), walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); T0.nodes = []; T0.full = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { T0.nodes.push(n); T0.full.push(n.nodeValue); }
+      T0.total = T0.full.reduce((s, x) => s + x.length, 0); T0.shown = 0; T0.last = 0;
+      if (SETTINGS.get('typeText') === false || T0.total === 0) { this.finish(); return; }
+      for (const n of T0.nodes) n.nodeValue = '';
+      T0.voice = VOICES(DIALOGUE.st.portrait || DIALOGUE.st.id, DIALOGUE.st.object); T0.active = true;
+      $('dialogue').classList.add('typing');
+    },
+    finish() {
+      if (!T0.nodes.length && !T0.active) return;
+      T0.nodes.forEach((n, i) => { n.nodeValue = T0.full[i]; }); T0.shown = T0.total; T0.active = false; $('dialogue').classList.remove('typing');
+    },
+    update(dt) {
+      if (!T0.active) return;
+      if (!DIALOGUE.open) { this.finish(); return; }
+      T0.shown = Math.min(T0.total, T0.shown + dt * 62);
+      let left = Math.floor(T0.shown), ch = '';
+      T0.nodes.forEach((n, i) => { const f = T0.full[i], k = Math.max(0, Math.min(f.length, left)); n.nodeValue = f.slice(0, k); if (k > 0 && k <= f.length && left <= f.length) ch = f[k - 1]; left -= f.length; });
+      const idx = Math.floor(T0.shown);
+      if (idx - T0.last >= 3) { T0.last = idx; if (ch && /[\p{L}\d]/u.test(ch)) { const [f, type, k] = T0.voice; AUDIO.voice(f * (0.9 + Math.random() * 0.25) * (/[aeiouyåäö]/i.test(ch) ? 1.08 : 1), type); } }
+      if (T0.shown >= T0.total) this.finish();
+    },
+  };
+  return P;
+})();
+{
+  const baseShow = DIALOGUE.show, baseChoose = DIALOGUE.choose, baseStart = DIALOGUE.start;
+  DIALOGUE.show = function (node) { TYPER.finish(); baseShow.call(this, node); if (this.open) TYPER.start(); };
+  // valda repliker sparas per person, så att markeringen vet vad som redan är sagt
+  DIALOGUE.choose = function (i) {
+    TYPER.finish();
+    const o = this.st.opts[i], id = this.st.id;
+    if (o && id && !this.st.object) { const h = GAME.flags.heard || (GAME.flags.heard = {}); const l = h[id] || (h[id] = []); if (!l.includes(o.t)) l.push(o.t); }
+    return baseChoose.call(this, i);
+  };
+  DIALOGUE.start = function (id, opts) { baseStart.call(this, id, opts); TALK.refresh(); };
+  const baseClose = DIALOGUE.close; DIALOGUE.close = function () { TYPER.finish(); baseClose.call(this); TALK.refresh(); };
+}
+// klick på dialogrutan (inte på ett svar) och mellanslag/Enter visar hela texten direkt
+document.addEventListener('pointerdown', (e) => { if (TYPER.st.active && e.target.closest && e.target.closest('#dialogue') && !e.target.closest('.opt')) TYPER.finish(); }, true);
+window.addEventListener('keydown', (e) => { if (TYPER.st.active && DIALOGUE.open && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); e.stopPropagation(); TYPER.finish(); } }, true);
+// ===================== MARKERINGAR =====================
+// En pratbubbla svävar över personer som har repliker du inte har hört än.
+const TALK = (() => {
+  const tex = (() => { const c = ASSETS.C(64, 64), g = c.getContext('2d');
+    g.fillStyle = 'rgba(20,14,8,0.85)'; g.beginPath(); g.ellipse(32, 28, 26, 19, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(22, 42); g.lineTo(18, 58); g.lineTo(34, 44); g.fill();
+    g.strokeStyle = '#e8c070'; g.lineWidth = 3; g.beginPath(); g.ellipse(32, 28, 24, 17, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#f4d48a'; for (const x of [21, 32, 43]) { g.beginPath(); g.arc(x, 28, 3.6, 0, Math.PI * 2); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+  let acc = 0;
+  // vilka repliker en person erbjuder just nu (utan att öppna dialogen); bara repliker utan färdighetsprov räknas
+  function fresh(id) {
+    const d = DIALOGUE.D[id]; if (!d) return false;
+    let node; try { node = d.start(); } catch (e) { return false; }
+    const n = node && d.n[node]; if (!n) return false;
+    const heard = (GAME.flags.heard && GAME.flags.heard[id]) || [];
+    for (const o of n.o) {
+      if (!o.t || o.t === 'leave' || o.t === 'o.any.bye' || o.attack || o.shop || o.chk) continue;
+      try { if (o.if && !o.if()) continue; } catch (e) { continue; }
+      if (!heard.includes(o.t)) return true;
+    }
+    return false;
+  }
+  const P = {
+    fresh,
+    list: () => ACTORS.list.filter((a) => a.talkMark && a.talkMark.visible),
+    refresh() {
+      if (!GAME.player || GAME.state !== 'play') return;
+      for (const a of ACTORS.list) {
+        const can = a.npc && !a.dead && !a.hostile && !a.comp && a.team !== 'party' && !DIALOGUE.open && fresh(a.npc);
+        if (can && !a.talkMark) { const s = new THREE.Sprite(mat); s.scale.set(0.55, 0.55, 1); s.renderOrder = 5; a.mesh.add(s); a.talkMark = s; }
+        if (a.talkMark) { a.talkMark.visible = !!can; a.talkMark.position.y = (a.lying ? 0.9 : (a.height || 1.6)) + 0.55; }
+      }
+    },
+    update(dt, t) {
+      acc -= dt; if (acc <= 0) { acc = 0.6; this.refresh(); }
+      for (const a of ACTORS.list) if (a.talkMark && a.talkMark.visible) { const s = 0.64 + Math.sin(t * 3 + a.id) * 0.05; a.talkMark.scale.set(s, s, 1); a.talkMark.position.y = (a.lying ? 0.9 : (a.height || 1.6)) + 0.55 + Math.sin(t * 2 + a.id) * 0.06; }
+    },
+  };
+  return P;
+})();
+{
+  const baseTick = tick;
+  // eslint-disable-next-line no-func-assign
+  tick = function (dt) { baseTick(dt); TYPER.update(dt); if (GAME.state === 'play') TALK.update(dt, GAME.time); };
+}
+// inställningen
+{
+  const baseP = UI.p_settings;
+  UI.p_settings = function () {
+    const on = SETTINGS.get('typeText') !== false;
+    const row = `<label class="set-row"><span>${T('setType')}</span><button class="btn small-btn ${on ? 'on' : ''}" data-tg="typeText">${T(on ? 'on' : 'off')}</button></label>`;
+    return baseP.call(this).replace('</div></div>\n    <div style="text-align:center', row + '</div></div>\n    <div style="text-align:center');
+  };
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+  #dialogue.typing #dlg-portrait { animation: talkbob .28s ease-in-out infinite alternate; }
+  @keyframes talkbob { from { transform: translateY(0); } to { transform: translateY(-2px) scale(1.01); } }
+  #dialogue.typing #dlg-text::after { content: '▍'; opacity: .55; animation: caret .5s steps(2) infinite; }
+  @keyframes caret { 50% { opacity: 0; } }
+</style>`);
+/* ===================== SPARPLATSER ================================== */
+// Tre egna sparplatser och en plats för snabb- och autosparning. Varje sparning har en liten bild, figurens namn
+// och nivå, området, speltiden och när den sparades. "Continue" och F9 laddar den senaste.
+addText({
+  pSaves: ['Saved games', 'Sparade spel'], slotAuto: ['Quicksave & autosave', 'Snabb- och autosparning'], slotN: ['Slot {0}', 'Plats {0}'],
+  slotEmpty: ['Empty', 'Tom'], slotSave: ['Save here', 'Spara här'], slotLoad: ['Load', 'Ladda'], slotDel: ['Delete', 'Radera'],
+  slotOver: ['Overwrite this save?', 'Skriv över den här sparningen?'], slotDelQ: ['Delete this save?', 'Radera den här sparningen?'], yes: ['Yes', 'Ja'], no: ['No', 'Nej'],
+  slotLevel: ['Level {0}', 'Nivå {0}'], slotPlay: ['{0} played', '{0} spelat'], slotSaved: ['Saved to slot {0}.', 'Sparat på plats {0}.'], slotNoSave: ['You cannot save here.', 'Du kan inte spara här.'],
+  saveGame: ['Save game', 'Spara spel'], loadGame: ['Load game', 'Ladda spel'],
+});
+const SAVES = (() => {
+  const base = CONFIG.saveKey, keys = [base, base + '.slot1', base + '.slot2', base + '.slot3'];
+  const read = (k) => { try { const d = JSON.parse(localStorage.getItem(k) || 'null'); return d && d.char ? d : null; } catch (e) { return null; } };
+  const S = {
+    keys,
+    read,
+    latest() { let best = null; for (const k of keys) { const d = read(k); if (d && (!best || (d.savedAt || 0) > best.d.savedAt)) best = { k, d: { ...d, savedAt: d.savedAt || 0 } }; } return best && best.k; },
+    any() { return keys.some((k) => read(k)); },
+    // en liten bild av spelet just nu
+    thumb() {
+      try { composer.render(); const src = renderer.domElement, c = ASSETS.C(192, 108), g = c.getContext('2d'); const ar = src.width / src.height, w = ar > 16 / 9 ? src.height * 16 / 9 : src.width, h = w * 9 / 16; g.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, 192, 108); return c.toDataURL('image/jpeg', 0.7); } catch (e) { return null; }
+    },
+    withKey(k, fn) { const old = CONFIG.saveKey; CONFIG.saveKey = k; try { return fn(); } finally { CONFIG.saveKey = old; } },
+    saveTo(i) {
+      if (GAME.state !== 'play' || !GAME.player || GAME.player.dead || WORLD.id === 'road') { UI.log(T('slotNoSave'), 'bad'); return false; }
+      this.pendingThumb = this.thumb();
+      const ok = this.withKey(keys[i], () => GAME.save(true));
+      this.pendingThumb = null;
+      if (ok) { UI.log(T('slotSaved', i), 'good'); UI.toast(T('slotSaved', i)); }
+      return ok;
+    },
+    loadFrom(i) { return this.withKey(keys[i], () => GAME.load()); },
+    del(i) { try { localStorage.removeItem(keys[i]); } catch (e) { /* privat läge */ } },
+    pendingThumb: null,
+  };
+  return S;
+})();
+// sparningen får tid och bild; laddning utan angiven plats tar den senaste
+{
+  const baseSnap = GAME.snapshot;
+  GAME.snapshot = function () { const d = baseSnap.call(this); d.savedAt = Date.now(); if (SAVES.pendingThumb) d.thumb = SAVES.pendingThumb; return d; };
+  const baseLoad = GAME.load;
+  GAME.load = function () {
+    if (CONFIG.saveKey !== SAVES.keys[0]) return baseLoad.call(this);
+    const k = SAVES.latest(); if (!k) return false;
+    return SAVES.withKey(k, () => baseLoad.call(this));
+  };
+  GAME.hasSave = function () { return SAVES.any(); };
+}
+UI.savesMode = 'save'; UI.savesAsk = null;
+UI.p_saves = function () {
+  const fmtTime = (s) => { const m = Math.floor((s || 0) / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+  const rows = SAVES.keys.map((k, i) => {
+    const d = SAVES.read(k), label = i === 0 ? T('slotAuto') : T('slotN', i), ask = this.savesAsk && this.savesAsk.i === i ? this.savesAsk.kind : null;
+    const info = d ? `<div class="sv-name">${esc(d.char.name)} · ${T('slotLevel', d.char.level)}</div><div class="small">${esc(T('zone_' + d.zone))}</div><div class="small">${T('slotPlay', fmtTime(d.flags && d.flags.playT))}${d.savedAt ? ' · ' + new Date(d.savedAt).toLocaleString(LANG.current === 'sv' ? 'sv-SE' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : ''}</div>` : `<div class="small"><i>${T('slotEmpty')}</i></div>`;
+    let btns = '';
+    if (ask) btns = `<span class="small">${T(ask === 'over' ? 'slotOver' : 'slotDelQ')}</span><button class="btn small-btn" data-yes="${i}">${T('yes')}</button><button class="btn small-btn" data-no="1">${T('no')}</button>`;
+    else {
+      if (this.savesMode === 'save' && i > 0) btns += `<button class="btn small-btn" data-save="${i}">${T('slotSave')}</button>`;
+      if (d) btns += `<button class="btn small-btn" data-load="${i}">${T('slotLoad')}</button>`;
+      if (d && i > 0) btns += `<button class="btn small-btn" data-del="${i}">${T('slotDel')}</button>`;
+    }
+    const img = d && d.thumb ? `<img src="${d.thumb}" alt="">` : `<div class="sv-ph">${i === 0 ? '⟳' : i}</div>`;
+    return `<div class="sv-row${d ? '' : ' empty'}">${img}<div class="sv-info"><b>${label}</b>${info}</div><div class="sv-btns">${btns}</div></div>`;
+  }).join('');
+  return `<div class="tabs"><button class="btn ${this.savesMode === 'save' ? 'on' : ''}" data-mode="save" ${GAME.state === 'play' ? '' : 'disabled'}>${T('saveGame')}</button><button class="btn ${this.savesMode === 'load' ? 'on' : ''}" data-mode="load">${T('loadGame')}</button></div><div class="saves">${rows}</div><div style="text-align:center;margin-top:10px"><button class="btn" data-back="1">${T('back')}</button></div>`;
+};
+UI.b_saves = function (body) {
+  const q = (s, f) => body.querySelectorAll(s).forEach((b) => { b.onclick = () => { AUDIO.ui(); f(b); }; });
+  q('[data-mode]', (b) => { this.savesMode = b.dataset.mode; this.savesAsk = null; this.render(); });
+  q('[data-save]', (b) => { const i = +b.dataset.save; if (SAVES.read(SAVES.keys[i])) { this.savesAsk = { i, kind: 'over' }; this.render(); } else { SAVES.saveTo(i); this.render(); } });
+  q('[data-load]', (b) => { const i = +b.dataset.load; this.savesAsk = null; this.closePanel(); SAVES.loadFrom(i); });
+  q('[data-del]', (b) => { this.savesAsk = { i: +b.dataset.del, kind: 'del' }; this.render(); });
+  q('[data-yes]', (b) => { const { i, kind } = this.savesAsk; this.savesAsk = null; if (kind === 'over') SAVES.saveTo(i); else SAVES.del(i); this.render(); });
+  q('[data-no]', () => { this.savesAsk = null; this.render(); });
+  q('[data-back]', () => { this.savesAsk = null; this.openPanel('menu'); });
+};
+// menyns Spara och Ladda öppnar sparplatserna
+{
+  const baseBM = UI.b_menu;
+  UI.b_menu = function (body) {
+    baseBM.call(this, body);
+    const s = body.querySelector('[data-m="save"]'), l = body.querySelector('[data-m="load"]');
+    if (s) s.onclick = () => { AUDIO.ui(); this.savesMode = 'save'; this.savesAsk = null; this.openPanel('saves'); };
+    if (l) l.onclick = () => { AUDIO.ui(); this.savesMode = 'load'; this.savesAsk = null; this.openPanel('saves'); };
+  };
+  const baseRender = UI.render;
+  UI.render = function () { baseRender.call(this); if (this.panel === 'saves') $('panel-title').textContent = T('pSaves'); };
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .saves { display: grid; gap: 8px; }
+  .sv-row { display: grid; grid-template-columns: 128px 1fr auto; gap: 12px; align-items: center; padding: 8px; border: 1px solid rgba(110, 79, 29, .4); border-radius: 4px; background: rgba(60, 40, 20, .08); }
+  .sv-row img, .sv-ph { width: 128px; height: 72px; border: 2px solid #6e4f1d; border-radius: 3px; object-fit: cover; display: block; }
+  .sv-ph { display: grid; place-items: center; font-size: 26px; color: rgba(110, 79, 29, .5); background: rgba(60, 40, 20, .12); }
+  .sv-row.empty { opacity: .8; }
+  .sv-name { font-weight: bold; }
+  .sv-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: 260px; }
+  @media (max-width: 760px) { .sv-row { grid-template-columns: 88px 1fr; } .sv-row img, .sv-ph { width: 88px; height: 50px; } .sv-btns { grid-column: 1 / -1; justify-content: flex-start; max-width: none; } }
+</style>`);
+/* ===================== ANFALLSPOSER OCH HJÄLP ======================== */
+// Skjutvapen höjs med båda händerna och studsar av rekylen, besvärjelser lyfter båda armarna med glödande händer,
+// tunga närstridsvapen svingas över huvudet.
+{
+  const kindOf = (a, w) => w.wt === 'gun' ? 'gun' : w.wt === 'aether' ? 'bolt' : (w.dmg && w.dmg[1] >= 10) || w.two ? 'heavy' : 'melee';
+  const baseAttack = COMBAT.attack;
+  COMBAT.attack = function (att, tgt) { const w = this.weapon(att); att.atkKind = kindOf(att, w); att.atkGlow = w.magic && att.hostile ? 0xa77bff : 0x4deeea; return baseAttack.apply(this, arguments); };
+  const baseCast = COMBAT.cast;
+  COMBAT.cast = function (caster, id) { caster.atkKind = 'cast'; const sp = CONFIG.spells[id] || {}; caster.atkGlow = sp.color || (id === 'ember' ? 0xff8a3a : id === 'vines' ? 0x7aff6a : 0x4deeea); return baseCast.apply(this, arguments); };
+  const baseUpdate = ACTORS.update;
+  const hp = new THREE.Vector3();
+  ACTORS.update = function (dt, t) {
+    baseUpdate.call(this, dt, t);
+    for (const a of this.list) {
+      const B = a.body, an = a.anim; if (a.dead || a.lying || !B.armR || !B.armL) continue;
+      if (!(an.atk > 0) || !a.atkKind) { if (a.atkKind && !(an.atk > 0)) { a.atkKind = null; B.armR.rotation.z = 0; B.armL.rotation.z = 0; if (B.rig) B.rig.rotation.x = 0; } continue; }
+      const k = an.atk;
+      if (a.atkKind === 'gun') {
+        // sikta framåt; rekylen kastar armen uppåt i början av skottet och lägger sig sedan
+        const kick = k > 0.75 ? (k - 0.75) * 4 : 0;
+        B.armR.rotation.x = -1.5 * Math.min(1, k * 3) - kick * 0.5; B.armR.rotation.z = 0.05;
+        B.armL.rotation.x = -1.3 * Math.min(1, k * 3) - kick * 0.3; B.armL.rotation.z = -0.35 * Math.min(1, k * 3);
+        if (B.rig) B.rig.rotation.x = -kick * 0.08;
+      } else if (a.atkKind === 'cast' || a.atkKind === 'bolt') {
+        // båda armarna upp och ut; händerna glöder och sprider gnistor
+        const s = Math.sin(k * Math.PI), raise = a.atkKind === 'cast' ? 2.6 : 1.7;
+        B.armR.rotation.x = -raise * s; B.armL.rotation.x = -raise * s; B.armR.rotation.z = 0.45 * s; B.armL.rotation.z = -0.45 * s;
+        if (chance(dt * 40 * s)) for (const arm of [B.armL, B.armR]) { hp.set(0, -0.47, 0); arm.localToWorld(hp); PARTICLES.emit({ x: hp.x, y: hp.y, z: hp.z, vx: rnd(-0.3, 0.3), vy: rnd(0.2, 0.8), vz: rnd(-0.3, 0.3), life: 0.45, size: 0.14, size1: 0.02, color: a.atkGlow || 0x4deeea, add: true, keep: true }); }
+      } else if (a.atkKind === 'heavy') {
+        // över huvudet och ner, med kroppen i svingen
+        const sw = k > 0.55 ? (1 - k) / 0.45 : 1 - (0.55 - k) / 0.55 * 0.2, ang = k > 0.55 ? -2.8 * sw : -2.8 + (0.55 - k) / 0.55 * 3.4;
+        B.armR.rotation.x = ang; B.armL.rotation.x = ang * 0.9; B.armR.rotation.z = 0.15; B.armL.rotation.z = -0.15;
+        if (B.rig) B.rig.rotation.x = k < 0.55 ? Math.sin((0.55 - k) / 0.55 * Math.PI) * 0.18 : -sw * 0.08;
+      }
+    }
+  };
+}
+// ===================== HJÄLP =====================
+addText({
+  pHelp: ['Controls', 'Kontroller'], helpBtn: ['Controls (H)', 'Kontroller (H)'],
+  hMove: ['Walk, talk, loot, attack', 'Gå, prata, plundra, anfalla'], hMoveK: ['Click / tap', 'Klick / tryck'],
+  hDirect: ['Walk directly', 'Gå direkt'], hCancel: ['Cancel spell, close panel', 'Avbryt besvärjelse, stäng panel'], hCancelK: ['Right-click, Esc', 'Högerklick, Esc'],
+  hZoom: ['Zoom', 'Zooma'], hZoomK: ['Wheel, + −, pinch', 'Hjul, + −, nyp'], hMode: ['Real-time / turn-based', 'Realtid / turbaserat'], hEnd: ['End turn', 'Avsluta tur'],
+  hSlots: ['Quickslots', 'Snabbplatser'], hPanels: ['Character, inventory, crafting, journal, map', 'Figur, packning, tillverkning, dagbok, karta'],
+  hRest: ['Rest (8 hours)', 'Vila (8 timmar)'], hSneak: ['Sneak', 'Smyg'], hSave: ['Quicksave / load latest', 'Snabbspara / ladda senaste'],
+  hLang: ['Switch language', 'Byt språk'], hMute: ['Sound on / off', 'Ljud av / på'], hHelp: ['This help', 'Den här hjälpen'], hSkip: ['Show the whole line', 'Visa hela repliken'], hSkipK: ['Click the text, Space', 'Klicka på texten, mellanslag'],
+  hTipsHead: ['Good to know', 'Bra att veta'],
+  hTip1: ['A speech bubble over someone means they have something new to say.', 'En pratbubbla över någon betyder att personen har något nytt att säga.'],
+  hTip2: ['Guns jam more the more Magick you carry; spells fizzle more the more Tech you carry.', 'Skjutvapen kärvar mer ju mer magi du bär på; besvärjelser fräser ut mer ju mer teknik du bär på.'],
+  hTip3: ['Firearms hit worse in the dark. Lamps and fires matter.', 'Skjutvapen träffar sämre i mörker. Lyktor och eldar spelar roll.'],
+  hTip4: ['Most quests can be solved by talking, skill, money or force.', 'De flesta uppdrag kan lösas med prat, färdighet, pengar eller våld.'],
+});
+UI.p_help = function () {
+  const rows = [['hMoveK', 'hMove'], ['W A S D', 'hDirect'], ['hCancelK', 'hCancel'], ['hZoomK', 'hZoom'], ['Space', 'hMode'], ['Enter, E', 'hEnd'], ['1–6', 'hSlots'], ['P I C J M', 'hPanels'], ['R', 'hRest'], ['X', 'hSneak'], ['F5 / F9', 'hSave'], ['L', 'hLang'], ['V', 'hMute'], ['H', 'hHelp'], ['hSkipK', 'hSkip']];
+  // "W A S D" blir fyra tangenter, "Click the text" en enda
+  const key = (p) => p.split(' ').every((w) => w.length <= 3) ? p.split(' ').map((w) => `<kbd>${esc(w)}</kbd>`).join(' ') : `<kbd>${esc(p)}</kbd>`;
+  const k = (s) => (TX[s] ? T(s) : s).split(/(\s*[,/]\s*)/).map((p) => /^[\s,/]+$/.test(p) || !p.trim() ? esc(p) : key(p.trim())).join('');
+  return `<div class="help"><div><table>${rows.map(([a, b]) => `<tr><td>${k(a)}</td><td>${T(b)}</td></tr>`).join('')}</table></div><div><h3>${T('hTipsHead')}</h3><ul>${[1, 2, 3, 4].map((i) => `<li>${T('hTip' + i)}</li>`).join('')}</ul></div></div><div style="text-align:center;margin-top:10px"><button class="btn" data-back="1">${T('back')}</button></div>`;
+};
+UI.b_help = function (body) { body.querySelector('[data-back]').onclick = () => { AUDIO.ui(); this.openPanel('menu'); }; };
+{
+  const baseM = UI.p_menu, baseBM = UI.b_menu;
+  UI.p_menu = function () { return baseM.call(this).replace(`<button class="btn" data-m="lang">`, `<button class="btn" data-m="help">${T('helpBtn')}</button><button class="btn" data-m="lang">`); };
+  UI.b_menu = function (body) { baseBM.call(this, body); const b = body.querySelector('[data-m="help"]'); if (b) b.onclick = () => { AUDIO.ui(); this.openPanel('help'); }; };
+  const baseRender = UI.render;
+  UI.render = function () { baseRender.call(this); if (this.panel === 'help') $('panel-title').textContent = T('pHelp'); };
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyH' || e.repeat || GAME.state !== 'play' || DIALOGUE.open || e.target.tagName === 'INPUT') return;
+  UI.togglePanel('help');
+});
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .help { display: grid; grid-template-columns: 1.2fr 1fr; gap: 22px; }
+  .help table { border-collapse: collapse; width: 100%; }
+  .help td { padding: 3px 6px; border-bottom: 1px solid rgba(110, 79, 29, .25); vertical-align: top; }
+  .help td:first-child { white-space: nowrap; }
+  .help kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin: 1px 0; border: 1px solid #6e4f1d; border-bottom-width: 3px; border-radius: 4px; background: rgba(255, 245, 220, .6); font: 13px/1.3 Georgia, serif; text-align: center; }
+  .help ul { padding-left: 18px; line-height: 1.45; }
+  @media (max-width: 760px) { .help { grid-template-columns: 1fr; } }
+</style>`);
 // ---------- start ----------
 addEventListener('resize', resize); resize();
 $('btn-new').onclick = () => { AUDIO.init(); AUDIO.ui(); UI.openCreate(); };
@@ -5546,7 +5851,7 @@ $('btn-mute').style.opacity = AUDIO.muted ? 0.45 : 1;
 $('boot-msg').remove();
 UI.toTitle();
 loop();
-window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, STATUS, FX, MINIMAP, SETTINGS, INV, AMBIENT, WATER, JUICE, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, STATUS, FX, MINIMAP, SETTINGS, INV, AMBIENT, WATER, JUICE, TALK, TYPER, BESTIARY, TIPS, SAVES, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 window.__aiBooted = true;
 </script>
 </body>
