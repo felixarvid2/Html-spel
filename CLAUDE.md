@@ -15,6 +15,7 @@ comments and the repository's READMEs may stay Swedish.
 | Bastion Protocol (3D tower defense, three.js) | `bastion-protocol/` |
 | Ashen Crown (isometric action RPG, classes, loot, three bosses, three.js) | `ashen-crown/` |
 | Aether & Iron (isometric steampunk/magick CRPG, three.js) | `aether-iron/` |
+| Apex Drift (3D arcade racing, drift and boost, AI rivals, three tracks, three.js) | `apex-drift/` |
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
 
