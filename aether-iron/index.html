@@ -1338,6 +1338,7 @@ function applyText() {
 // Allt ljud syntetiseras med Web Audio: effekter, ambiens per zon och generativ musik i 3/4-takt.
 const AUDIO = (() => {
   let ctx = null, master, comp, sfx, amb, music, verb, verbIn, noise;
+  const vol = { master: 1, music: 1, sfx: 1, amb: 1 };
   let muted = false; try { muted = localStorage.getItem(CONFIG.muteKey) === '1'; } catch (e) { /* privat läge */ }
   const st = { combat: 0, zone: '', ambNodes: [], nextNote: 0, beat: 0, chord: 0, timer: 0 };
   function env(g, t, a, peak, rel) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel); }
@@ -1358,11 +1359,11 @@ const AUDIO = (() => {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       ctx = new AC();
       comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3.5;
-      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.85; comp.connect(master); master.connect(ctx.destination);
-      sfx = ctx.createGain(); sfx.gain.value = 0.9; sfx.connect(comp);
-      amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(comp);
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.85 * vol.master; comp.connect(master); master.connect(ctx.destination);
+      sfx = ctx.createGain(); sfx.gain.value = 0.9 * vol.sfx; sfx.connect(comp);
+      amb = ctx.createGain(); amb.gain.value = 0.5 * vol.amb; amb.connect(comp);
       music = ctx.createGain(); music.gain.value = 0; music.connect(comp);
-      music.gain.linearRampToValueAtTime(0.32, ctx.currentTime + 6);
+      music.gain.linearRampToValueAtTime(0.32 * vol.music, ctx.currentTime + 6);
       verb = ctx.createConvolver(); verbIn = ctx.createGain(); verbIn.gain.value = 1; const ret = ctx.createGain(); ret.gain.value = 0.35;
       const len = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, len, ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
@@ -1376,7 +1377,12 @@ const AUDIO = (() => {
     },
     setMute(m) {
       muted = m; try { localStorage.setItem(CONFIG.muteKey, m ? '1' : '0'); } catch (e) { /* privat läge */ }
-      if (!ctx) return; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05);
+      if (!ctx) return; master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(m ? 0 : 0.85 * vol.master, ctx.currentTime, 0.05);
+    },
+    // volymer från inställningarna (0–1 per buss)
+    setVolumes(v) {
+      Object.assign(vol, v); if (!ctx) return; const t = ctx.currentTime;
+      for (const [g, base, k] of [[master, muted ? 0 : 0.85, 'master'], [music, 0.32, 'music'], [sfx, 0.9, 'sfx'], [amb, 0.5, 'amb']]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(base * (k === 'master' && muted ? 0 : vol[k]), t, 0.05); }
     },
     setCombat(v) { st.combat = v ? 1 : 0; },
     // --- effekter ---
@@ -1460,22 +1466,42 @@ const AUDIO = (() => {
       else if (z === 'skydock') { if (chance(0.5)) { const o = osc('sawtooth', 70, t, 0.9, 0.02, amb, 0.2); o.frequency.linearRampToValueAtTime(55, t + 0.9); } else nz(t, 2.2, 0.05, 'bandpass', 700, 0.6, amb, 0.6); }
       else if (chance(0.4)) { for (let i = 0; i < 2; i++) osc('sine', rnd(2600, 3400), t + i * 0.12, 0.08, 0.012, amb); }
     },
-    // --- generativ musik: a-moll vals, ett lager mer i strid ---
+    // --- generativ musik: varje zon har eget tema (tonart, taktart, tempo, klang); strid lägger på puls och trummor ---
+    themes: {
+      // ackord som MIDI-toner, skala för melodin; arp = brutna ackord, bell = speldosa, drone = liggande grundton
+      waltz: { bpm: 96, meter: 3, chords: [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 56, 59]], scale: [57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76], lead: 'sine', p: 0.45 },
+      blackford: { bpm: 104, meter: 4, chords: [[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59], [57, 60, 64, 67]], scale: [62, 64, 65, 67, 69, 71, 72, 74, 76, 77], lead: 'triangle', bell: 1, p: 0.5 },
+      station: { bpm: 112, meter: 4, chords: [[52, 55, 59], [48, 52, 55], [50, 54, 57], [47, 51, 54]], scale: [64, 66, 67, 69, 71, 72, 74, 76], lead: 'square', tick: 1, p: 0.35 },
+      ruins: { bpm: 70, meter: 3, chords: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], scale: [65, 67, 69, 71, 72, 74, 76, 79, 81], lead: 'sine', bell: 1, slow: 1, p: 0.35 },
+      undercity: { bpm: 80, meter: 4, chords: [[48, 51, 55], [44, 48, 51], [41, 44, 48], [43, 47, 50]], scale: [60, 62, 63, 65, 67, 68, 71, 72], lead: 'sine', drone: 36, p: 0.25 },
+      ashworks: { bpm: 100, meter: 4, chords: [[52, 55, 59], [53, 57, 60], [52, 55, 59], [50, 53, 57]], scale: [64, 65, 67, 69, 71, 72, 74], lead: 'sawtooth', anvil: 1, p: 0.3 },
+      whisperwood: { bpm: 84, meter: 3, chords: [[50, 54, 57, 61], [47, 50, 54, 57], [43, 47, 50, 54], [45, 49, 52, 55]], scale: [62, 64, 66, 69, 71, 73, 74, 76, 78], lead: 'sine', arp: 1, p: 0.4 },
+      skydock: { bpm: 92, meter: 4, chords: [[48, 52, 55, 59], [43, 47, 50, 55], [45, 48, 52, 55], [41, 45, 48, 52]], scale: [60, 62, 64, 67, 69, 72, 74, 76, 79], lead: 'triangle', arp: 1, drone: 36, p: 0.4 },
+    },
+    theme() { const z = st.zone; return this.themes[z] || this.themes[{ road: 'waltz', crash: 'waltz', map: 'waltz' }[z]] || this.themes.waltz; },
     schedule() {
       if (!ctx || ctx.state !== 'running') return;
+      const th = this.theme(); if (st.theme !== th) { st.theme = th; st.beat = 0; st.chord = 0; st.mel = 3; }
       if (st.nextNote < ctx.currentTime - 0.2) st.nextNote = ctx.currentTime + 0.05;
-      const spb = 60 / (st.combat ? 132 : 96);
-      const chords = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 56, 59]]; // Am F G E
-      const scale = [57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
+      const spb = 60 / (th.bpm * (st.combat ? 1.3 : 1)), M = th.meter, sc = th.scale;
       const mf = (m) => 440 * 2 ** ((m - 69) / 12);
       while (st.nextNote < ctx.currentTime + 0.5) {
-        const t = st.nextNote, b = st.beat % 3, ch = chords[st.chord % 4];
-        if (b === 0) { osc('triangle', mf(ch[0] - 24), t, spb * 2.6, st.combat ? 0.16 : 0.12, music, 0.02); }
-        else { ch.forEach((m) => osc('triangle', mf(m), t, spb * 0.6, 0.025, music, 0.01)); }
-        if (chance(st.combat ? 0.7 : 0.45)) { const m = scale[irnd(0, scale.length - 1)] + 12; osc('sine', mf(m), t, spb * 1.6, 0.04, music, 0.01); osc('sine', mf(m) * 3, t, spb * 0.6, 0.006, music, 0.01); }
+        const t = st.nextNote, b = st.beat % M, ch = th.chords[st.chord % th.chords.length];
+        // bas på första slaget, ackord eller brutna ackord på resten
+        if (b === 0) { osc('triangle', mf(ch[0] - 24), t, spb * (M - 0.4), st.combat ? 0.16 : 0.12, music, 0.02); if (th.drone && st.beat % (M * 2) === 0) osc('sine', mf(th.drone), t, spb * M * 2, 0.05, music, 0.6); }
+        else if (th.arp) { for (let k = 0; k < 2; k++) osc('triangle', mf(ch[(b * 2 + k) % ch.length] + 12), t + k * spb / 2, spb * 0.9, 0.022, music, 0.005); }
+        else ch.forEach((m) => osc('triangle', mf(m), t, spb * (th.slow ? 1.4 : 0.6), th.slow ? 0.018 : 0.025, music, th.slow ? 0.2 : 0.01));
+        // melodin vandrar stegvis i skalan i stället för att hoppa slumpvis
+        if (chance(st.combat ? Math.min(0.85, th.p + 0.3) : th.p)) {
+          st.mel = Math.max(0, Math.min(sc.length - 1, st.mel + [-2, -1, -1, 1, 1, 2, 0][irnd(0, 6)])); const m = sc[st.mel] + (th.lead === 'sine' ? 12 : 0);
+          osc(th.lead, mf(m), t, spb * (th.slow ? 2.6 : 1.6), th.lead === 'square' || th.lead === 'sawtooth' ? 0.014 : 0.04, music, th.slow ? 0.15 : 0.01);
+          if (th.bell) osc('sine', mf(m) * 4, t, spb * 1.2, 0.008, music, 0.002); else osc('sine', mf(m) * 3, t, spb * 0.6, 0.006, music, 0.01);
+        }
+        if (th.tick && b % 2 === 1) nz(t, 0.03, 0.03, 'highpass', 6000, 1, music);
+        if (th.anvil && b === 2) { nz(t, 0.12, 0.05, 'bandpass', 2400, 6, music, 0.002); osc('triangle', 880, t, 0.25, 0.012, music, 0.002); }
         if (st.combat && b !== 0) nz(t, 0.05, 0.05, 'bandpass', 3000, 3, music);
-        if (st.combat && b === 0) { const o = osc('sine', 90, t, 0.18, 0.12, music); o.frequency.exponentialRampToValueAtTime(45, t + 0.18); }
-        st.nextNote += spb; st.beat++; if (st.beat % 6 === 0) st.chord++;
+        if (st.combat && (b === 0 || (M === 4 && b === 2))) { const o = osc('sine', 90, t, 0.18, 0.12, music); o.frequency.exponentialRampToValueAtTime(45, t + 0.18); }
+        st.nextNote += spb; st.beat++; if (st.beat % (M * 2) === 0) st.chord++;
       }
     },
   };
@@ -2195,7 +2221,7 @@ const WORLD = {
   floorAt(c, r) { const ch = this.ch(c, r); return FLOORS.includes(ch) ? ch : this.floorFor(ch); },
   floorFor(ch) {
     const base = this.def.base;
-    return { '.': '.', ':': ':', ',': ',', '_': '_', '=': '=', u: 'u', r: base === 'u' ? 'u' : '.', E: base === 'u' ? 'u' : ':', T: '.', W: this.id === 'station' ? '=' : ':', F: ':', '~': null, '0': null, R: 'u', g: 'u', '%': ':', K: ':', '^': null, o: null }[ch] ?? base;
+    const f = { '.': '.', ':': ':', ',': ',', '_': '_', '=': '=', u: 'u', r: base === 'u' ? 'u' : '.', E: base === 'u' ? 'u' : ':', T: '.', W: this.id === 'station' ? '=' : ':', F: ':', '~': null, '0': null, R: 'u', g: 'u', '%': ':', K: ':', '^': null, o: null }; return ch in f ? f[ch] : base;
   },
   // A* med 8 riktningar utan att skära hörn; occ = upptagna rutor
   path(c0, r0, c1, r1, occ = null, maxN = 4000) {
@@ -2262,6 +2288,7 @@ const WORLD = {
         case 'x': { const s = 0.75 + R() * 0.15; batch.add(GE.box, M.crate, c, s / 2, r, s, s, s, 0, (R() - 0.5) * 0.4, 0); if (R() < 0.4) { const s2 = 0.55; batch.add(GE.box, M.crate, c + (R() - 0.5) * 0.1, s + s2 / 2, r, s2, s2, s2, 0, R(), 0); } break; }
         case 'W':
           if (id === 'station') break;
+          if (id === 'crash') { batch.add(GE.box, R() < 0.25 ? M.brass : M.wood, c + (R() - 0.5) * 0.4, 0.06, r + (R() - 0.5) * 0.4, 0.2 + R() * 0.3, 0.1, 0.7 + R() * 0.5, 0, R() * 6, 0); if (R() < 0.35) batch.add(GE.box, M.wood, c, 0.25, r, 0.12, 0.08, 0.9, (R() - 0.5) * 1.2, R() * 6, 0.5); break; }
           for (let k = 0; k < 3; k++) batch.add(GE.box, R() < 0.3 ? M.brass : M.wood, c + (R() - 0.5) * 0.5, 0.3 + R() * 0.9, r + (R() - 0.5) * 0.5, 0.15 + R() * 0.3, 0.1 + R() * 0.2, 0.8 + R() * 0.6, (R() - 0.5) * 1.2, R() * 6, (R() - 0.5) * 1.2);
           batch.add(GE.box, M.wood, c, 0.35, r, 0.9, 0.7, 0.9, 0, R(), 0.2); break;
         case 'F':
@@ -4192,7 +4219,7 @@ const UI = {
   closePanel() { this.hideTip(); this.panel = null; this.show('panel', false); this.invSel = null; },
   render() {
     const body = $('panel-body'), n = this.panel; if (!n) return;
-    const title = { char: 'pChar', inv: 'pInv', craft: 'pCraft', journal: 'pJournal', map: 'pMap', menu: 'pMenu', loot: 'pLoot', shop: 'pShop' }[n];
+    const title = { char: 'pChar', inv: 'pInv', craft: 'pCraft', journal: 'pJournal', map: 'pMap', menu: 'pMenu', loot: 'pLoot', shop: 'pShop', settings: 'pSettings', codex: 'pCodex' }[n];
     $('panel-title').textContent = n === 'shop' ? T('pShop') + ' — ' + T('n_' + this.shopId) : n === 'loot' && this.lootRef ? T('ch_' + this.lootRef.def.id) : T(title);
     const sc = body.scrollTop; body.innerHTML = this['p_' + n](); this['b_' + n] && this['b_' + n](body); body.scrollTop = sc;
   },
@@ -4720,6 +4747,787 @@ $('minimap').addEventListener('click', (e) => MINIMAP.click(e));
 })();
 // statusmarkeringar uppdateras även när de löper ut
 (() => { let acc = 0, sig = ''; const base = UI.update; UI.update = function (dt) { base.call(this, dt); acc -= dt; if (acc <= 0 && GAME.state === 'play' && GAME.player) { acc = 0.4; const s = Object.keys(GAME.player.status).filter((k) => GAME.player.status[k]).join(); if (s !== sig) { sig = s; UI.refreshHud(); } } }; })();
+/* ===================== INSTÄLLNINGAR ================================ */
+// Volymer, grafikkvalitet, skakning, gränssnittets storlek och turbaserad strid som standard. Sparas i webbläsaren.
+// texter som läggs till efter att TEXT har byggts
+const addText = (o) => { for (const [k, v] of Object.entries(o)) { TX[k] = v; TEXT.en[k] = v[0]; TEXT.sv[k] = v[1]; } };
+addText({
+  pSettings: ['Settings', 'Inställningar'], settings: ['Settings', 'Inställningar'],
+  setAudio: ['Sound', 'Ljud'], setGraphics: ['Graphics', 'Grafik'], setGame: ['Gameplay', 'Spel'],
+  volMaster: ['Master volume', 'Huvudvolym'], volMusic: ['Music', 'Musik'], volSfx: ['Effects', 'Effekter'], volAmb: ['Ambience', 'Miljöljud'],
+  quality: ['Quality', 'Kvalitet'], qLow: ['Low', 'Låg'], qMedium: ['Medium', 'Mellan'], qHigh: ['High', 'Hög'],
+  qHelp: ['Low turns off shadows, bloom and most particles for slow devices.', 'Låg stänger av skuggor, glöd och de flesta partiklar för långsamma enheter.'],
+  setShake: ['Screen shake', 'Skakande kamera'], setNumbers: ['Damage numbers', 'Skadesiffror'], setAutoTb: ['Start combat turn-based', 'Börja strider turbaserat'],
+  setUi: ['Interface size', 'Gränssnittets storlek'], setTips: ['Tutorial tips', 'Tips för nya spelare'], back: ['Back', 'Tillbaka'],
+});
+const SETTINGS = (() => {
+  const KEY = 'aether-iron.settings';
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const def = { master: 85, music: 70, sfx: 90, amb: 80, quality: coarse ? 'medium' : 'high', shake: true, numbers: true, autoTb: false, ui: 100, tips: true };
+  let s = { ...def };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* privat läge */ }
+  const S = {
+    get: (k) => s[k], all: () => ({ ...s }),
+    set(k, v) { s[k] = v; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* privat läge */ } this.apply(k); },
+    apply(only) {
+      if (!only || ['master', 'music', 'sfx', 'amb'].includes(only)) AUDIO.setVolumes({ master: s.master / 100, music: s.music / 100, sfx: s.sfx / 100, amb: s.amb / 100 });
+      if (!only || only === 'quality') this.applyQuality();
+      if (!only || only === 'ui') document.documentElement.style.setProperty('--ui', s.ui / 100);
+    },
+    // grafikkvalitet: upplösning, skuggor, glöd, kantutjämning och partikeltäthet
+    applyQuality() {
+      const q = s.quality, hi = q === 'high', lo = q === 'low';
+      renderer.setPixelRatio(Math.min(devicePixelRatio, hi ? 2 : lo ? 0.85 : 1.25));
+      sun.castShadow = !lo;
+      const ms = hi ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      bloom.enabled = !lo;
+      const smp = hi ? 4 : lo ? 0 : 2; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== smp) { rt.samples = smp; rt.dispose(); }
+      this.fx = hi ? 1 : lo ? 0.35 : 0.7;
+      resize();
+    },
+    fx: 1,
+  };
+  // färre partiklar på lägre kvalitet (rök, väder, gnistor); viktiga effekter släpps alltid igenom
+  const baseEmit = PARTICLES.emit;
+  PARTICLES.emit = function (o) { if (S.fx < 1 && !o.keep && Math.random() > S.fx) return; return baseEmit.call(this, o); };
+  return S;
+})();
+// skakningen styrs av inställningen
+{
+  const baseTick = tick;
+  // eslint-disable-next-line no-func-assign
+  tick = function (dt) { if (!SETTINGS.get('shake')) GAME.shake = 0; baseTick(dt); };
+}
+// panelen
+UI.p_settings = function () {
+  const st = SETTINGS.all();
+  const slider = (k, lab) => `<label class="set-row"><span>${T(lab)}</span><input type="range" min="0" max="100" step="5" value="${st[k]}" data-s="${k}"><b>${st[k]}</b></label>`;
+  const tog = (k, lab) => `<label class="set-row"><span>${T(lab)}</span><button class="btn small-btn ${st[k] ? 'on' : ''}" data-tg="${k}">${T(st[k] ? 'on' : 'off')}</button></label>`;
+  const qb = (q, lab) => `<button class="btn small-btn ${st.quality === q ? 'on' : ''}" data-q="${q}">${T(lab)}</button>`;
+  const ub = (v) => `<button class="btn small-btn ${st.ui === v ? 'on' : ''}" data-u="${v}">${v} %</button>`;
+  return `<div class="settings"><div><h3>${T('setAudio')}</h3>${slider('master', 'volMaster')}${slider('music', 'volMusic')}${slider('sfx', 'volSfx')}${slider('amb', 'volAmb')}</div>
+    <div><h3>${T('setGraphics')}</h3><div class="set-row"><span>${T('quality')}</span><span class="row">${qb('low', 'qLow')}${qb('medium', 'qMedium')}${qb('high', 'qHigh')}</span></div><p class="small">${T('qHelp')}</p>
+    ${tog('shake', 'setShake')}${tog('numbers', 'setNumbers')}<div class="set-row"><span>${T('setUi')}</span><span class="row">${ub(90)}${ub(100)}${ub(115)}</span></div>
+    <h3>${T('setGame')}</h3>${tog('autoTb', 'setAutoTb')}${tog('tips', 'setTips')}</div></div>
+    <div style="text-align:center;margin-top:10px"><button class="btn" data-back="1">${T('back')}</button></div>`;
+};
+UI.b_settings = function (body) {
+  body.querySelectorAll('[data-s]').forEach((r) => { r.oninput = () => { r.nextElementSibling.textContent = r.value; SETTINGS.set(r.dataset.s, +r.value); }; r.onchange = () => AUDIO.ui(); });
+  body.querySelectorAll('[data-tg]').forEach((b) => { b.onclick = () => { SETTINGS.set(b.dataset.tg, !SETTINGS.get(b.dataset.tg)); AUDIO.ui(); this.render(); }; });
+  body.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { SETTINGS.set('quality', b.dataset.q); AUDIO.ui(); this.render(); }; });
+  body.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => { SETTINGS.set('ui', +b.dataset.u); AUDIO.ui(); this.render(); }; });
+  body.querySelector('[data-back]').onclick = () => { AUDIO.ui(); this.openPanel('menu'); };
+};
+{
+  const baseMenu = UI.p_menu, baseBMenu = UI.b_menu;
+  UI.p_menu = function () { return baseMenu.call(this).replace(`<button class="btn" data-m="lang">`, `<button class="btn" data-m="settings">${T('settings')}</button><button class="btn" data-m="lang">`); };
+  UI.b_menu = function (body) { baseBMenu.call(this, body); const b = body.querySelector('[data-m="settings"]'); if (b) b.onclick = () => { AUDIO.ui(); this.openPanel('settings'); }; };
+}
+// strider börjar turbaserat om spelaren vill det
+{
+  const baseStart = COMBAT.start;
+  COMBAT.start = function () {
+    if (!this.active && SETTINGS.get('autoTb') && GAME.mode !== 'tb' && GAME.state === 'play') { GAME.mode = 'tb'; this.autoTb = true; for (const a of ACTORS.list) if (a !== GAME.player) a.path = []; GAME.player.path = []; }
+    return baseStart.call(this);
+  };
+  const baseEnd = COMBAT.end;
+  COMBAT.end = function () { baseEnd.call(this); if (this.autoTb) { this.autoTb = false; GAME.mode = 'rt'; UI.refreshHud(); } };
+  // skadesiffror kan stängas av
+  const baseFloat = UI.float;
+  UI.float = function (text, a, color) { if (!SETTINGS.get('numbers') && new RegExp('^(' + T('crit').replace(/[!?.]/g, '\\$&') + ' )?[-+]?\\d+!?$').test(String(text))) return; return baseFloat.call(this, text, a, color); };
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+  :root { --ui: 1; }
+  #hud { transform: translateX(-50%) scale(var(--ui)); transform-origin: 50% 100%; width: min(1180px, calc((100vw - 12px) / var(--ui))); }
+  #dialogue { transform: translateX(-50%) scale(var(--ui)); transform-origin: 50% 100%; width: min(900px, calc((100vw - 12px) / var(--ui))); }
+  #panel { transform: translate(-50%, -52%) scale(var(--ui)); width: min(860px, calc((100vw - 16px) / var(--ui))); max-height: min(82vh, calc((100vh - 150px) / var(--ui))); }
+  #mini, #corner { transform: scale(var(--ui)); transform-origin: 100% 0; }
+  #party { transform: scale(var(--ui)); transform-origin: 0 0; }
+  @media (max-width: 760px) { #panel { transform: translateX(-50%) scale(var(--ui)); transform-origin: 50% 0; max-height: calc((100vh - 20px) / var(--ui)); } }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
+  .set-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; min-height: 44px; }
+  .set-row input[type=range] { width: 150px; accent-color: #b8862e; height: 28px; }
+  .set-row b { width: 30px; text-align: right; font-weight: normal; }
+  .small-btn { min-height: 38px; padding: 4px 12px; font-size: 14px; }
+  @media (max-width: 760px) { .settings { grid-template-columns: 1fr; } .set-row input[type=range] { width: 120px; } }
+</style>`);
+SETTINGS.apply();
+/* ===================== PACKNING: UTRUSTNING, FLIKAR, JÄMFÖRELSE ===== */
+// Utrustningsplatser till vänster, flikar per sorts föremål, verktygstips med jämförelse mot det du bär.
+addText({
+  invEquip: ['Equipped', 'Utrustning'], invStats: ['Condition', 'Tillstånd'],
+  catAll: ['All', 'Allt'], catWeapon: ['Weapons', 'Vapen'], catArmor: ['Armour', 'Rustning'], catUse: ['Supplies', 'Förnödenheter'],
+  catComp: ['Materials', 'Material'], catBook: ['Books', 'Böcker'], catQuest: ['Quest', 'Uppdrag'],
+  kWeaponMelee: ['Melee weapon', 'Närstridsvapen'], kWeaponGun: ['Firearm', 'Skjutvapen'], kWeaponAether: ['Aether focus', 'Eterfokus'],
+  kArmor: ['Armour', 'Rustning'], kUse: ['Consumable', 'Förbrukningsvara'], kAmmo: ['Ammunition', 'Ammunition'], kGadget: ['Gadget', 'Apparat'],
+  kComp: ['Crafting material', 'Hantverksmaterial'], kSchem: ['Schematic', 'Ritning'], kFormula: ['Formula', 'Formel'], kTome: ['Spell tome', 'Besvärjelsebok'], kQuest: ['Quest item', 'Uppdragsföremål'],
+  cmpDmg: ['avg damage', 'snittskada'], cmpAp: ['AP', 'AP'], cmpRange: ['range', 'räckvidd'], cmpArmor: ['armour', 'rustning'], cmpDef: ['defence', 'försvar'],
+  vsEquipped: ['Compared with what you wear:', 'Jämfört med det du bär:'], equippedNow: ['Equipped', 'Används'], noArmor: ['No armour', 'Ingen rustning'],
+  invHint: ['Double-click to equip or use. Hover for details.', 'Dubbelklicka för att använda eller ta på. Håll muspekaren över för detaljer.'],
+  inflictPoison: ['may poison', 'kan förgifta'], inflictBurn: ['may set on fire', 'kan sätta eld'], inflictSlow: ['may slow', 'kan göra långsam'], inflictRoot: ['may root', 'kan rota fast'],
+  healsN: ['heals {0}', 'läker {0}'], ammoUses: ['uses {0}', 'använder {0}'],
+});
+const INV = {
+  cats: ['all', 'weapon', 'armor', 'use', 'comp', 'book', 'quest'],
+  catKey: { all: 'catAll', weapon: 'catWeapon', armor: 'catArmor', use: 'catUse', comp: 'catComp', book: 'catBook', quest: 'catQuest' },
+  catOf(id) {
+    const k = CONFIG.items[id].kind;
+    if (k === 'weapon') return 'weapon'; if (k === 'armor') return 'armor';
+    if (k === 'use' || k === 'ammo' || k === 'gadget') return 'use'; if (k === 'comp') return 'comp';
+    if (k === 'schem' || k === 'formula' || k === 'tome') return 'book'; return 'quest';
+  },
+  kindLabel(id) {
+    const it = CONFIG.items[id], k = it.kind;
+    if (k === 'weapon') return T(it.wt === 'gun' ? 'kWeaponGun' : it.wt === 'aether' ? 'kWeaponAether' : 'kWeaponMelee');
+    return T({ armor: 'kArmor', use: 'kUse', ammo: 'kAmmo', gadget: 'kGadget', comp: 'kComp', schem: 'kSchem', formula: 'kFormula', tome: 'kTome' }[k] || 'kQuest');
+  },
+  avg: (w) => (w.dmg[0] + w.dmg[1]) / 2,
+  delta(v, better = 1, digits = 0) { if (!v) return ''; const good = v * better > 0, s = (v > 0 ? '+' : '−') + Math.abs(v).toFixed(digits); return ` <span class="${good ? 'up' : 'down'}">${s}</span>`; },
+  // stats och jämförelse som html
+  statsHtml(id, compare = true) {
+    const it = CONFIG.items[id], s = CHAR.s, L = [];
+    if (it.kind === 'weapon') {
+      const cur = CONFIG.items[s.weapon] || CONFIG.items.fists, same = s.weapon === id || !compare;
+      L.push(`${T('dmg', it.dmg[0], it.dmg[1])}${same ? '' : this.delta(this.avg(it) - this.avg(cur), 1, 1)} · ${T('apCost', it.ap)}${same ? '' : this.delta(it.ap - cur.ap, -1)}`);
+      if (it.range > 2) L.push(T('range', it.range) + (same ? '' : this.delta(it.range - (cur.range || 1.5), 1, 1)));
+      if (it.ammo) L.push(T('ammoUses', esc(itemName(it.ammo))));
+      if (it.fat) L.push(`${it.fat} ${T('fatigueWord')}`);
+      if (it.inflict) L.push(`${T('inflict' + it.inflict[0][0].toUpperCase() + it.inflict[0].slice(1))} (${Math.round(it.inflict[1] * 100)} %)`);
+    } else if (it.kind === 'armor') {
+      const cur = s.armor ? CONFIG.items[s.armor] : { armor: 0, def: 0 }, same = s.armor === id || !compare;
+      L.push(`${T('armor')} ${it.armor}${same ? '' : this.delta(it.armor - cur.armor)} · ${T('cmpDef')} ${it.def}${same ? '' : this.delta(it.def - cur.def)}`);
+    } else if (it.heal) L.push(T('healsN', it.heal));
+    if (it.bomb) L.push(`${T('dmg', it.dmg[0], it.dmg[1])} · ${T('range', it.range)}`);
+    return L.join('<br>');
+  },
+  tipHtml(id) {
+    const it = CONFIG.items[id], s = CHAR.s, eq = s.weapon === id || s.armor === id;
+    let h = `<b>${esc(itemName(id))}</b>${CHAR.count(id) > 1 ? ' ×' + CHAR.count(id) : ''}<div class="tip-kind">${this.kindLabel(id)}${eq ? ' · <span class="up">' + T('equippedNow') + '</span>' : ''}</div>`;
+    const st = this.statsHtml(id); if (st) h += `<div>${st}</div>`;
+    const d = UI.itemDesc(id); if (d && it.kind !== 'weapon' && it.kind !== 'armor') h += `<div class="tip-desc">${d}</div>`;
+    else if (it.tech || it.magic) h += `<div>${it.tech ? '<span class="tag-t">' + T('d_tech') + '</span>' : ''}${it.magic ? '<span class="tag-m">' + T('d_magic') + '</span>' : ''}</div>`;
+    if (it.price) h += `<div class="tip-price">${T('price', UI.sellPrice(id))}</div>`;
+    return h;
+  },
+  showTip(id, e) { const tip = $('tooltip'); tip.innerHTML = this.tipHtml(id); tip.classList.remove('hidden'); this.moveTip(e); },
+  moveTip(e) { const tip = $('tooltip'), w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 16) + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - h - 8, e.clientY - h - 10)) + 'px'; },
+};
+addText({ fatigueWord: ['fatigue', 'ork'] });
+UI.invCat = 'all';
+UI.p_inv = function () {
+  const s = CHAR.s, P = GAME.player;
+  const eqCard = (id, empty) => {
+    const it = id && CONFIG.items[id];
+    return `<button class="eq-card${this.invSel === id && id ? ' selx' : ''}" ${id ? `data-sel="${id}"` : 'disabled'}><canvas width="64" height="64" data-ic="${it ? it.icon : ''}"></canvas><span><b>${it ? esc(itemName(id)) : T(empty)}</b><br><small>${it ? INV.statsHtml(id, false) : ''}</small></span></button>`;
+  };
+  const wid = s.weapon && s.weapon !== 'fists' ? s.weapon : null;
+  let h = `<div class="inv2"><div class="inv-side"><h3>${T('invEquip')}</h3>${eqCard(wid, 'fistsName')}${eqCard(s.armor, 'noArmor')}
+    <h3>${T('invStats')}</h3><p class="small">${P ? T('stats', Math.ceil(P.hp), P.maxHp, Math.floor(P.fat), P.maxFat, CHAR.apMax(), CHAR.armorVal(), CHAR.defence()) : ''}</p><p class="small"><b>${T('gold', s.gold)}</b></p></div><div class="inv-main">`;
+  const counts = {}; for (const e of s.inv) { const c = INV.catOf(e.id); counts[c] = (counts[c] || 0) + 1; }
+  h += '<div class="inv-tabs">' + INV.cats.filter((c) => c === 'all' || counts[c]).map((c) => `<button class="tab${this.invCat === c ? ' on' : ''}" data-cat="${c}">${T(INV.catKey[c])}${c !== 'all' ? ` <small>${counts[c]}</small>` : ''}</button>`).join('') + '</div><div class="inv-grid">';
+  if (this.invCat !== 'all' && !counts[this.invCat]) this.invCat = 'all';
+  const order = INV.cats.slice(1);
+  const list = s.inv.map((e, i) => ({ e, i })).filter(({ e }) => this.invCat === 'all' || INV.catOf(e.id) === this.invCat).sort((a, b) => order.indexOf(INV.catOf(a.e.id)) - order.indexOf(INV.catOf(b.e.id)) || a.i - b.i);
+  for (const { e, i } of list) h += `<button class="slot${s.weapon === e.id || s.armor === e.id ? ' eq' : ''}${this.invSel === e.id ? ' selx' : ''}" data-i="${i}" aria-label="${esc(itemName(e.id))}"><canvas width="64" height="64"></canvas>${e.n > 1 ? `<em>${e.n}</em>` : ''}</button>`;
+  h += `</div><div class="detail" id="inv-detail">`;
+  const id = this.invSel;
+  if (id && CHAR.count(id)) {
+    const it = CONFIG.items[id], cmp = (it.kind === 'weapon' && s.weapon !== id) || (it.kind === 'armor' && s.armor !== id);
+    h += `<b>${esc(itemName(id))}</b>${CHAR.count(id) > 1 ? ' ×' + CHAR.count(id) : ''} <span class="small">· ${INV.kindLabel(id)}</span><br>`;
+    const st = INV.statsHtml(id); if (st) h += `<span class="small">${cmp ? T('vsEquipped') + '<br>' : ''}${st}</span><br>`;
+    const d = this.itemDesc(id); if (d && it.kind !== 'weapon' && it.kind !== 'armor') h += `<span class="small">${d}</span><br>`;
+    else if (it.tech || it.magic) h += `<span class="small">${it.tech ? '<span class="tag-t">' + T('d_tech') + '</span>' : ''}${it.magic ? '<span class="tag-m">' + T('d_magic') + '</span>' : ''}</span><br>`;
+    if (it.kind === 'weapon' || it.kind === 'armor') h += (s.weapon === id || s.armor === id) ? `<button class="btn" data-a="unequip">${T('unequip')}</button>` : `<button class="btn" data-a="equip">${T('equip')}</button>`;
+    if (it.kind === 'use') h += `<button class="btn" data-a="use">${T('use')}</button>`;
+    if (it.kind === 'schem' || it.kind === 'formula' || it.kind === 'tome') h += `<button class="btn" data-a="read">${T('read')}</button>`;
+    if (it.kind === 'gadget') h += `<button class="btn" data-a="deploy">${T('deploy')}</button>`;
+    if (it.kind !== 'quest') h += `<button class="btn" data-a="drop">${T('drop')}</button>`;
+  } else h += `<span class="small">${T('invHint')}</span>`;
+  return h + '</div></div></div>';
+};
+UI.b_inv = function (body) {
+  const touch = matchMedia('(hover: none)').matches;
+  body.querySelectorAll('.slot').forEach((b) => {
+    const e = CHAR.s.inv[+b.dataset.i]; ASSETS.drawIcon(b.querySelector('canvas'), CONFIG.items[e.id].icon);
+    b.onclick = () => { this.invSel = e.id; AUDIO.ui(); this.hideTip(); this.render(); };
+    b.ondblclick = () => { const it = CONFIG.items[e.id]; const a = it.kind === 'weapon' || it.kind === 'armor' ? (CHAR.s.weapon === e.id || CHAR.s.armor === e.id ? 'unequip' : 'equip') : it.kind === 'use' ? 'use' : ['schem', 'formula', 'tome'].includes(it.kind) ? 'read' : null; if (a) { this.hideTip(); this.invAction(a, e.id); } };
+    if (!touch) { b.onmouseenter = (ev) => INV.showTip(e.id, ev); b.onmousemove = (ev) => INV.moveTip(ev); b.onmouseleave = () => this.hideTip(); }
+  });
+  body.querySelectorAll('.eq-card canvas[data-ic]').forEach((c) => { if (c.dataset.ic) ASSETS.drawIcon(c, c.dataset.ic); });
+  body.querySelectorAll('[data-sel]').forEach((b) => { b.onclick = () => { this.invSel = b.dataset.sel; AUDIO.ui(); this.render(); }; if (!touch) { b.onmouseenter = (ev) => INV.showTip(b.dataset.sel, ev); b.onmousemove = (ev) => INV.moveTip(ev); b.onmouseleave = () => this.hideTip(); } });
+  body.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { this.invCat = b.dataset.cat; AUDIO.ui(); this.render(); }; });
+  body.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => this.invAction(b.dataset.a, this.invSel); });
+};
+addText({ fistsName: ['Bare fists', 'Bara nävarna'] });
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .inv2 { display: grid; grid-template-columns: 230px 1fr; gap: 16px; }
+  .inv-side h3:first-child { margin-top: 0; }
+  .eq-card { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: center; width: 100%; text-align: left; margin-bottom: 8px; padding: 6px; min-height: 64px;
+    border: 1px solid rgba(43, 29, 16, .5); border-radius: 6px; background: rgba(44, 122, 79, .12); color: inherit; font: inherit; cursor: pointer; }
+  .eq-card:disabled { background: rgba(43, 29, 16, .08); cursor: default; opacity: .75; }
+  .eq-card canvas { width: 50px; height: 50px; } .eq-card small { font-size: 12px; opacity: .85; }
+  .eq-card.selx { box-shadow: inset 0 0 0 2px #7a2c6a; }
+  .inv-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .inv-tabs .tab { min-height: 36px; padding: 4px 10px; border: 1px solid rgba(43, 29, 16, .45); border-radius: 14px; background: rgba(43, 29, 16, .08); color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+  .inv-tabs .tab.on { background: #3a2c1c; color: #f1d08a; border-color: #3a2c1c; }
+  .inv-tabs .tab small { opacity: .7; }
+  .up { color: #1e7a3a; font-weight: bold; } .down { color: #a3261a; font-weight: bold; }
+  #tooltip .up { color: #7dffa0; } #tooltip .down { color: #ff8a7a; }
+  #tooltip .tip-kind { font-size: 12px; color: #d8c08a; margin-bottom: 3px; } #tooltip .tip-desc { font-size: 12px; opacity: .85; margin-top: 3px; } #tooltip .tip-price { font-size: 12px; color: #f1d08a; margin-top: 3px; }
+  @media (max-width: 760px) { .inv2 { grid-template-columns: 1fr; } .inv-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; } .inv-side h3, .inv-side p { grid-column: 1 / -1; } }
+</style>`);
+/* ===================== STRIDSKÄNSLA ================================== */
+// Träffpaus, vit träffblink, knuff bakåt, hopptryckta figurer, kritiska träffar, huggbågar, blodpölar,
+// damm när kroppar faller och ett utropstecken när en fiende upptäcker gruppen.
+const JUICE = (() => {
+  const slashTex = (() => { const c = ASSETS.C(128, 128), g = c.getContext('2d'); g.translate(64, 64); for (let i = 0; i < 18; i++) { const a0 = -1.25 + i * 0.01, w = 1 - i / 18; g.strokeStyle = `rgba(255,${230 - i * 4},${190 - i * 6},${0.9 * w})`; g.lineWidth = 9 * w; g.beginPath(); g.arc(0, 0, 44 - i * 0.6, a0, a0 + 2.5 * w); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const poolTex = (() => { const c = ASSETS.C(64, 64), g = c.getContext('2d'), R = mulberry(5); for (let i = 0; i < 9; i++) { const x = 32 + (R() - 0.5) * 22, y = 32 + (R() - 0.5) * 22, r = 8 + R() * 12, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(70,6,4,0.95)'); gr.addColorStop(0.7, 'rgba(60,4,3,0.8)'); gr.addColorStop(1, 'rgba(50,3,2,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } return new THREE.CanvasTexture(c); })();
+  const oilTex = (() => { const c = ASSETS.C(64, 64), g = c.getContext('2d'), R = mulberry(9); for (let i = 0; i < 8; i++) { const x = 32 + (R() - 0.5) * 22, y = 32 + (R() - 0.5) * 22, r = 8 + R() * 12, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(12,10,8,0.95)'); gr.addColorStop(0.8, 'rgba(20,16,10,0.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } return new THREE.CanvasTexture(c); })();
+  const slashes = [], pools = [];
+  const J = {
+    stop: 0,
+    hitStop(sec) { if (SETTINGS.get('shake')) this.stop = Math.max(this.stop, sec); },
+    slash(att, tgt) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: slashTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      const mx = (att.pos.x + tgt.pos.x) / 2, mz = (att.pos.z + tgt.pos.z) / 2; m.position.set(mx, (tgt.height || 1.5) * 0.6, mz);
+      m.rotation.set(-Math.PI / 2 + 0.5, 0, -Math.atan2(tgt.pos.z - att.pos.z, tgt.pos.x - att.pos.x) + Math.PI / 2 + rnd(-0.4, 0.4));
+      scene.add(m); slashes.push({ m, t: 0 });
+    },
+    pool(a) {
+      if (!WORLD.group || a.body.floaty || a.look === 'wisp') return;
+      const slime = /slime/.test(a.look || ''), mech = !!a.mech;
+      const mat = new THREE.MeshBasicMaterial({ map: mech ? oilTex : poolTex, color: slime ? 0x6aff8a : 0xffffff, transparent: true, depthWrite: false, opacity: 0 });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.rotation.z = rnd(0, 6); m.position.set(a.pos.x + rnd(-0.2, 0.2), 0.035, a.pos.z + rnd(-0.2, 0.2)); m.renderOrder = 1;
+      WORLD.group.add(m); pools.push({ m, t: 0, s: (a.size || 1) * rnd(1.1, 1.6), mech });
+    },
+    update(dt) {
+      for (let i = slashes.length - 1; i >= 0; i--) { const s = slashes[i]; s.t += dt; s.m.material.opacity = Math.max(0, 1 - s.t / 0.22); s.m.scale.setScalar(0.8 + s.t * 2); if (s.t > 0.22) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); slashes.splice(i, 1); } }
+      for (let i = pools.length - 1; i >= 0; i--) { const p = pools[i]; if (!p.m.parent) { pools.splice(i, 1); continue; } if (p.t < 3) { p.t += dt; const k = Math.min(1, p.t / 2.5); p.m.scale.setScalar(p.s * (0.2 + 0.8 * Math.sqrt(k))); p.m.material.opacity = 0.85 * Math.min(1, p.t * 3); } }
+    },
+  };
+  return J;
+})();
+// träffar: blink, knuff, hopptryckning, paus, kritiska träffar
+{
+  const baseDamage = COMBAT.damage;
+  COMBAT.damage = function (t, n, src, crit) {
+    if (t.dead) return baseDamage.call(this, t, n, src, crit);
+    UI.floatClass = crit ? 'crit' : t.team === 'party' ? 'hurt' : '';
+    baseDamage.call(this, t, n, src, crit); UI.floatClass = '';
+    t.flash = 1;
+    if (src && src !== t) { const dx = t.pos.x - src.pos.x, dz = t.pos.z - src.pos.z, d = Math.hypot(dx, dz) || 1, k = Math.min(0.32, 0.12 + n / 60) * (t.body.heavy || t.immobile ? 0.3 : 1); t.kb = { x: dx / d * k, z: dz / d * k, t: 0 }; }
+    t.squash = 1;
+    const big = crit || n >= 12 || t.dead;
+    if (src === GAME.player || t === GAME.player || (src && src.team === 'party')) JUICE.hitStop(big ? 0.11 : 0.045);
+    if (crit) { GAME.shake = Math.min(1, GAME.shake + 0.35); FX.screen(0xffe28a, 0.06, 0.15); }
+  };
+  const baseKill = COMBAT.kill;
+  COMBAT.kill = function (t, src) { baseKill.call(this, t, src); t.fallFx = 0; t.emReset = false; if (t !== GAME.player && !t.body.floaty) GAME.after(0.35, () => JUICE.pool(t)); };
+  // huggbåge för närstrid som träffar
+  const baseAttack = COMBAT.attack;
+  COMBAT.attack = function (att, tgt) {
+    const hp0 = tgt.hp, w = this.weapon(att); const r = baseAttack.apply(this, arguments);
+    if (w && w.wt === 'melee' && tgt.hp < hp0) JUICE.slash(att, tgt);
+    return r;
+  };
+}
+// flytande texter med klass (kritisk träff, skada på gruppen, läkning, miss)
+{
+  const baseFloat = UI.float;
+  UI.float = function (text, a, color) {
+    baseFloat.call(this, text, a, color); const f = this.floats[this.floats.length - 1]; if (!f || f.a !== a) return;
+    const s = String(text), cls = this.floatClass || (s.startsWith('+') ? 'heal' : s === T('miss') ? 'miss' : '');
+    if (cls) f.el.classList.add(cls); if (cls === 'crit') f.life = 1.6;
+  };
+}
+// figurernas rörelser efter träff och död
+{
+  const baseUpdate = ACTORS.update;
+  ACTORS.update = function (dt, t) {
+    baseUpdate.call(this, dt, t);
+    for (const a of this.list) {
+      const B = a.body;
+      if (a.dead || a.lying) { if (a.kb) a.mesh.position.set(a.pos.x, 0, a.pos.z); a.kb = null; }
+      if (a.kb) { a.kb.t += dt; const k = Math.exp(-a.kb.t * 9) * Math.sin(Math.min(1, a.kb.t * 14) * Math.PI / 2); a.mesh.position.x += a.kb.x * k; a.mesh.position.z += a.kb.z * k; if (a.kb.t > 0.6) a.kb = null; }
+      if (a.squash > 0) { a.squash = Math.max(0, a.squash - dt * 6); const s = Math.sin(a.squash * Math.PI) * 0.12; a.mesh.scale.set(1 + s * 0.6, 1 - s, 1 + s * 0.6); } else if (a.mesh.scale.y !== 1) a.mesh.scale.set(1, 1, 1);
+      if (a.flash > 0) { a.flash = Math.max(0, a.flash - dt * 9); if (a.flash > 0.45) for (const m of B.mats) if (m.emissive) m.emissive.setRGB(0.9, 0.85, 0.75); }
+      if (a.dead && a.flash <= 0.45 && !a.emReset) { a.emReset = true; for (const m of B.mats) if (m.emissive) m.emissive.setRGB(0, 0, 0); }
+      // dammoln när kroppen slår i marken
+      if (a.dead && a.fallFx === 0 && a.anim.death >= 1) { a.fallFx = 1; if (!B.floaty) { PARTICLES.burst(a.pos.x, 0.15, a.pos.z, 10, { color: a.mech ? 0x6a6058 : 0x8a7a60, size: 0.35, size1: 0.9, life: 0.9, speed: 1.4, up: 0.4, alpha: 0.45, drag: 3 }); if (B.heavy || (a.size || 1) > 1.3) GAME.shake = Math.min(1, GAME.shake + 0.3); } if (a.mech) a.smoke = 4; }
+      if (a.smoke > 0) { a.smoke -= dt; if (chance(dt * 5)) PARTICLES.emit({ x: a.pos.x + rnd(-0.3, 0.3), y: 0.4, z: a.pos.z + rnd(-0.3, 0.3), vy: 0.6, vx: 0.1, life: 1.8, size: 0.3, size1: 1, color: 0x3a3634, alpha: 0.4 }); if (chance(dt * 2)) PARTICLES.burst(a.pos.x, 0.5, a.pos.z, 3, { color: 0xffc04a, add: true, size: 0.06, life: 0.4, speed: 2, grav: 6 }); }
+      // utropstecken när en fiende får syn på gruppen
+      if (a.hostile && !a.dead) { if (a.aggro && a.wasAggro === false && GAME.state === 'play') { UI.floatClass = 'alert'; UI.float('!', a, '#ff5a3a'); UI.floatClass = ''; } a.wasAggro = !!a.aggro; }
+    }
+    JUICE.update(dt);
+  };
+}
+// träffpausen saktar ner speltiden en kort stund
+{
+  const baseTick = tick;
+  // eslint-disable-next-line no-func-assign
+  tick = function (dt) { if (JUICE.stop > 0) { JUICE.stop -= dt; dt *= 0.08; } baseTick(dt); };
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .ft { animation: ftpop .22s ease-out; }
+  .ft.crit { font-size: 28px; color: #ffe28a !important; text-shadow: 0 0 10px rgba(255, 200, 80, .9), 0 2px 3px #000; animation: ftcrit .3s ease-out; }
+  .ft.hurt { font-size: 21px; }
+  .ft.heal { color: #9dffb0 !important; }
+  .ft.miss { font-size: 15px; color: #c8c0b0 !important; font-style: italic; }
+  .ft.alert { font-size: 30px; font-weight: 900; animation: ftalert .5s ease-out; }
+  @keyframes ftpop { from { transform: translate(-50%, -50%) scale(1.5); } to { transform: translate(-50%, -50%) scale(1); } }
+  @keyframes ftcrit { 0% { transform: translate(-50%, -50%) scale(2.2) rotate(-6deg); } 60% { transform: translate(-50%, -50%) scale(0.9) rotate(2deg); } 100% { transform: translate(-50%, -50%) scale(1); } }
+  @keyframes ftalert { 0% { transform: translate(-50%, -50%) scale(0.3); } 50% { transform: translate(-50%, -50%) scale(1.4); } 100% { transform: translate(-50%, -50%) scale(1); } }
+</style>`);
+/* ===================== VRAKET, VATTEN OCH LIV I VÄRLDEN ============== */
+// Meridians vrak byggs som ett riktigt nedstörtat luftskepp: brutet skrov med spant och plankor, ett
+// hopsjunket hölje med blottat skelett, en motorgondol med propeller och rep som hänger mellan delarna.
+WORLD.balloon = function (G) {
+  const M = ASSETS.MAT, GE = ASSETS.GEO, R = mulberry(4242);
+  const add = (m) => { m.castShadow = true; m.receiveShadow = true; G.add(m); return m; };
+  const hullWood = ASSETS.bodyMat('#7a5236', { roughness: 0.8 }), dark = ASSETS.bodyMat('#3e2818', { roughness: 0.85 });
+  const iron = ASSETS.bodyMat('#2a2a30', { metalness: 0.6, roughness: 0.5 });
+  // skrovet: en oval av böjda spant runt den öppna gondolen; söder om mitten är skrovet uppbrutet
+  const cx = 14.3, cz = 6.2, rx = 5, rz = 2.8, N = 22, RIB = 1.45;
+  const pt = (a) => new THREE.Vector3(cx + rx * Math.cos(a), 0, cz + rz * Math.sin(a));
+  const broken = (a) => { const s = Math.sin(a), c = Math.cos(a); return s > 0.25 && c > -0.68 && c < 0.46; };
+  const ribGeo = new THREE.TorusGeometry(RIB, 0.07, 5, 12, 1.25), stubGeo = new THREE.TorusGeometry(RIB, 0.07, 5, 6, 0.55);
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2, p = pt(a), br = broken(a);
+    if (br && R() < 0.55) continue;
+    const o = new THREE.Vector3(p.x - cx, 0, (p.z - cz) * (rx / rz)).normalize();
+    const rib = new THREE.Mesh(br ? stubGeo : ribGeo, i % 2 ? hullWood : dark);
+    rib.position.set(p.x - o.x * RIB, 0, p.z - o.z * RIB); rib.rotation.set(0, Math.atan2(-o.z, o.x), br ? 0 : (R() - 0.5) * 0.12); add(rib);
+  }
+  // plankor mellan spanten, glesare uppåt där skrovet har brustit
+  const plank = new THREE.InstancedMesh(GE.box, hullWood, N * 5); let pn = 0; const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), eu = new THREE.Euler();
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2; if (broken(a0) || broken(a1)) continue;
+    for (let k = 0; k < 5; k++) {
+      if (R() < 0.12 + k * 0.17) continue;
+      const y = 0.18 + k * 0.27, inset = RIB - Math.sqrt(Math.max(0, RIB * RIB - y * y)), A = pt(a0), B = pt(a1);
+      const sh = (P) => { const o = new THREE.Vector3(P.x - cx, 0, (P.z - cz) * (rx / rz)).normalize(); return new THREE.Vector3(P.x - o.x * inset, y, P.z - o.z * inset); };
+      const a = sh(A), b = sh(B), len = a.distanceTo(b) + 0.08;
+      pos.copy(a).add(b).multiplyScalar(0.5); eu.set((R() - 0.5) * 0.06, -Math.atan2(b.z - a.z, b.x - a.x), (R() - 0.5) * 0.1); q.setFromEuler(eu); sc.set(len, 0.22, 0.06);
+      plank.setMatrixAt(pn, mm.compose(pos, q, sc)); plank.setColorAt(pn, new THREE.Color().setHSL(0.07, 0.4, 0.5 + R() * 0.35)); pn++;
+    }
+  }
+  plank.count = pn; plank.castShadow = plank.receiveShadow = true; G.add(plank);
+  // köl och brädgång längs botten, avbrutna där skrovet är öppet
+  for (const [a0, a1] of [[-1.6, 1.1], [2.35, 4.7]]) {
+    const pts = []; for (let i = 0; i <= 18; i++) { const p = pt(a0 + (a1 - a0) * i / 18); pts.push(new THREE.Vector3(p.x, 0.09, p.z)); }
+    add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.1, 5, false), dark));
+  }
+  // relingen i mässing ovanpå den hela norra sidan
+  { const pts = []; for (let i = 0; i <= 20; i++) { const a = 3.6 + (6.0 - 3.6) * i / 20, p = pt(a), o = new THREE.Vector3(p.x - cx, 0, (p.z - cz) * (rx / rz)).normalize(), ins = RIB * (1 - Math.cos(1.25)) * 0.95; pts.push(new THREE.Vector3(p.x - o.x * ins, 1.36 + Math.sin(i * 0.9) * 0.04, p.z - o.z * ins)); } add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.045, 5, false), M.brass)); }
+  // fören med galjonsspets och namnbräda
+  const bow = pt(0); const prow = add(new THREE.Mesh(GE.cone, M.brass)); prow.scale.set(0.25, 1.4, 0.25); prow.position.set(bow.x + 0.35, 0.9, bow.z); prow.rotation.z = -1.05;
+  { const c = ASSETS.C(256, 48), g = c.getContext('2d'); g.fillStyle = '#2a1a10'; g.fillRect(0, 0, 256, 48); g.strokeStyle = '#c59b47'; g.lineWidth = 3; g.strokeRect(3, 3, 250, 42); g.fillStyle = '#e8c070'; g.font = 'bold 28px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MERIDIAN', 128, 26);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const sign = add(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.28), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }))); const p = pt(0.45); sign.position.set(p.x - 0.35, 0.75, p.z - 0.05); sign.rotation.set(0, Math.PI / 2 - 0.75, 0.08); }
+  // aktern: ett styrhus som har vält
+  { const p = pt(Math.PI); const cab = new THREE.Group(); cab.position.set(p.x + 0.9, 0, p.z - 0.4); cab.rotation.set(0, 0.3, 0.32); G.add(cab);
+    const box = new THREE.Mesh(GE.box, hullWood); box.scale.set(1.1, 1, 1.3); box.position.y = 0.55; cab.add(box);
+    const roof = new THREE.Mesh(GE.box, M.brass); roof.scale.set(1.25, 0.08, 1.45); roof.position.y = 1.08; cab.add(roof);
+    for (const z of [-0.35, 0.35]) { const w = new THREE.Mesh(GE.box, M.window); w.scale.set(0.02, 0.3, 0.32); w.position.set(0.56, 0.7, z); cab.add(w); }
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.03, 5, 14), M.brass); wheel.position.set(0.75, 0.55, 0.2); wheel.rotation.y = Math.PI / 2; cab.add(wheel);
+    cab.traverse((o) => { o.castShadow = true; o.receiveShadow = true; }); }
+  // höljet: ett långt, hopsjunket tyghölje som ligger över norra kanten, med vecken som brus i formen
+  {
+    const geo = new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), P = geo.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); const fold = Math.sin(v.x * 9 + v.z * 3) * 0.06 + Math.sin(v.x * 23) * 0.025 + (R() - 0.5) * 0.03; const sag = v.y > 0 ? 1 - 0.45 * Math.max(0, Math.sin(v.x * 2.2 + 0.6)) : 1; P.setXYZ(i, v.x * (1 + fold), v.y * sag + fold * 0.5, v.z * (1 + fold)); }
+    geo.computeVertexNormals();
+    const cloth = ASSETS.bodyMat('#c8ab84', { roughness: 0.95 }); cloth.map = ASSETS.T.fabric; cloth.side = THREE.DoubleSide;
+    const env = add(new THREE.Mesh(geo, cloth)); env.scale.set(4.2, 1.5, 1.85); env.position.set(13.2, -0.15, 2.05); env.rotation.set(0.12, -0.08, 0.06);
+    // den sönderslitna änden blottar skelettet
+    for (let i = 0; i < 5; i++) { const r = 1.55 - i * 0.22, ring = add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 5, 18, Math.PI * (i % 2 ? 0.75 : 1)), M.brass)); ring.position.set(17.6 + i * 0.85, -0.1 + r * 0.25, 2.1 + i * 0.05); ring.rotation.set(0, Math.PI / 2, 0.1 * i); }
+    for (const [y, z] of [[1.1, 2.1], [0.6, 1.0], [0.6, 3.2]]) { const g = add(new THREE.Mesh(GE.cyl, M.brass)); g.scale.set(0.05, 3.6, 0.05); g.rotation.z = Math.PI / 2 - 0.25; g.position.set(19.3, y - 0.2, z); }
+    for (let i = 0; i < 4; i++) { const rag = add(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.9, 3, 3), cloth)); rag.position.set(17.9 + i * 0.7, 0.5 + R() * 0.4, 1.4 + R() * 1.4); rag.rotation.set(R() - 0.5, R() * 3, R() - 0.5); rag.userData.flap = R() * 6; FX_FLAGS.push(rag); }
+  }
+  // motorgondolen har slitits loss; propellern snurrar ännu långsamt i vinden
+  { const g = new THREE.Group(); g.position.set(18.7, 0, 8.2); g.rotation.set(0, -0.6, 0.18); G.add(g);
+    const nac = new THREE.Mesh(GE.cyl, iron); nac.scale.set(0.55, 1.7, 0.55); nac.rotation.z = Math.PI / 2; nac.position.y = 0.5; g.add(nac);
+    for (const x of [-0.6, 0, 0.6]) { const b = new THREE.Mesh(GE.cyl, M.brass); b.scale.set(0.58, 0.08, 0.58); b.rotation.z = Math.PI / 2; b.position.set(x, 0.5, 0); g.add(b); }
+    const hub = new THREE.Group(); hub.position.set(0.95, 0.5, 0); g.add(hub);
+    for (let i = 0; i < 3; i++) { const bl = new THREE.Mesh(GE.box, hullWood); bl.scale.set(0.05, 1.1, 0.16); bl.position.y = 0.5; const arm = new THREE.Group(); arm.rotation.x = i * Math.PI * 2 / 3; arm.add(bl); if (i === 1) bl.rotation.z = 0.5; hub.add(arm); }
+    g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; }); this.spinners.push({ m: hub, ax: 'x', sp: 0.35 });
+    this.emitters.push({ kind: 'steam', x: 18.4, y: 0.9, z: 8.0, rate: 1.5, acc: 0 }); }
+  // rep som hänger mellan höljet och skrovet
+  const rope = ASSETS.bodyMat('#3a3024', { roughness: 1 });
+  for (const [x0, z0, x1, z1] of [[11, 3.1, 10.2, 5.2], [12.6, 3.3, 12.3, 4.6], [14.2, 3.4, 14.4, 4.1], [15.8, 3.3, 16.6, 4.6], [17.2, 3.0, 18.4, 5.6], [18.6, 2.4, 19.5, 7.4]]) {
+    const a = new THREE.Vector3(x0, 1.6, z0), b = new THREE.Vector3(x1, 1.25, z1), m = a.clone().lerp(b, 0.5); m.y = 0.35;
+    add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 12, 0.022, 4, false), rope));
+  }
+  // utspridd last och glödande kolbitar
+  for (let i = 0; i < 14; i++) { const p = pt(1.2 + R() * 1.1); const s = 0.15 + R() * 0.25; const d = add(new THREE.Mesh(GE.box, R() < 0.3 ? M.brass : hullWood)); d.scale.set(s * 3, s * 0.4, s); d.position.set(p.x + (R() - 0.5) * 2.5, s * 0.2, p.z + 0.6 + R() * 1.6); d.rotation.set(0, R() * 6, (R() - 0.5) * 0.4); }
+  for (const [x, z] of [[11, 6], [17, 6], [14, 14], [12, 4], [19.5, 3]]) this.emitters.push({ kind: 'smoke', x, y: 1, z, rate: 2.5, acc: 0 });
+  for (const [x, z] of [[12.4, 8.6], [16.1, 9.2]]) this.lightSrc.push({ x, y: 0.4, z, color: 0xff5a1a, int: 3, kind: 'fire' });
+};
+const FX_FLAGS = [];
+// ===================== VATTEN =====================
+// Varje sammanhängande vattenyta får en egen skuggare: krusningar, solglitter, himmelsreflex och skum vid stranden.
+const WATER = (() => {
+  const mats = [];
+  const vert = `#include <fog_pars_vertex>
+    varying vec3 vWorld;
+    void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorld = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+    }`;
+  const frag = `uniform sampler2D uMask; uniform vec4 uRect; uniform float uTime, uGlow, uFoam; uniform vec3 uDeep, uShallow, uSky, uSun, uSunDir, uView;
+    #include <fog_pars_fragment>
+    varying vec3 vWorld;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    float hgt(vec2 p) { float t = uTime; return noise(p * 1.3 + vec2(t * 0.25, t * 0.17)) * 0.5 + noise(p * 2.9 - vec2(t * 0.31, -t * 0.22)) * 0.3 + noise(p * 6.3 + vec2(-t * 0.5, t * 0.4)) * 0.2; }
+    void main() {
+      vec2 uv = (vWorld.xz - uRect.xy + 0.5) / uRect.zw; float m = texture2D(uMask, uv).r;
+      if (m < 0.5) discard;
+      vec2 p = vWorld.xz; float e = 0.06, hc = hgt(p);
+      float dx = (hgt(p + vec2(e, 0.0)) - hgt(p - vec2(e, 0.0))) / (2.0 * e), dz = (hgt(p + vec2(0.0, e)) - hgt(p - vec2(0.0, e))) / (2.0 * e);
+      vec3 n = normalize(vec3(-dx * 0.22, 1.0, -dz * 0.22)), V = normalize(uView);
+      float fres = pow(1.0 - max(dot(n, V), 0.0), 2.0);
+      vec3 col = mix(uDeep, uShallow, smoothstep(0.35, 0.8, hc) * 0.6 + (1.0 - smoothstep(0.5, 1.0, m)) * 0.5);
+      col = mix(col, uSky, 0.18 + fres * 0.7);
+      vec3 H = normalize(uSunDir + V); float spec = pow(max(dot(n, H), 0.0), 90.0) * 2.2 + pow(max(dot(n, H), 0.0), 12.0) * 0.12;
+      col += uSun * spec;
+      float edge = 1.0 - smoothstep(0.5, 0.64, m);
+      float foam = edge * smoothstep(0.35, 0.7, noise(p * 6.0 + vec2(uTime * 0.4, -uTime * 0.3)) + 0.25 * sin(uTime * 2.0 + (p.x + p.y) * 2.0));
+      col = mix(col, vec3(0.8, 0.82, 0.78), foam * uFoam);
+      col += uShallow * uGlow * (0.5 + 0.5 * sin(uTime * 1.3 + hc * 6.0));
+      gl_FragColor = vec4(col, 0.93);
+      #include <fog_fragment>
+    }`;
+  const W = {
+    build(G, def) {
+      mats.length = 0;
+      for (const [ch, y, deep, shallow, glow, foam] of [['~', -0.03, def.dark ? 0x05121c : 0x0b2a3a, def.dark ? 0x1a4a5a : 0x2a6a7a, 0, 0.4], ['o', -0.035, 0x0a2a08, 0x4aaa2a, 0.35, 0.3]]) {
+        let x0 = 1e9, z0 = 1e9, x1 = -1, z1 = -1;
+        for (let r = 0; r < WORLD.H; r++) for (let c = 0; c < WORLD.W; c++) if (WORLD.ch(c, r) === ch) { x0 = Math.min(x0, c); z0 = Math.min(z0, r); x1 = Math.max(x1, c); z1 = Math.max(z1, r); }
+        if (x1 < 0) continue;
+        x0 -= 1; z0 -= 1; x1 += 1; z1 += 1; const w = x1 - x0 + 1, h = z1 - z0 + 1, data = new Uint8Array(w * h * 4);
+        for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const v = WORLD.ch(c + x0, r + z0) === ch ? 255 : 0; data.set([v, v, v, 255], (r * w + c) * 4); }
+        const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+        const fogC = scene.fog ? scene.fog.color : new THREE.Color(0x404050);
+        const mat = new THREE.ShaderMaterial({
+          uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uMask: { value: null }, uRect: { value: new THREE.Vector4(x0, z0, w, h) }, uTime: { value: 0 }, uGlow: { value: glow }, uFoam: { value: foam }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uSky: { value: fogC.clone().multiplyScalar(0.9) }, uSun: { value: new THREE.Color(0xffe0b0) }, uSunDir: { value: new THREE.Vector3(0.4, 1, 0.3).normalize() }, uView: { value: ISO.clone() } }]),
+          vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, fog: true,
+        });
+        mat.uniforms.uMask.value = tex;
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); plane.rotation.x = -Math.PI / 2; plane.position.set(x0 + (w - 1) / 2, y, z0 + (h - 1) / 2); plane.renderOrder = 2; G.add(plane);
+        mats.push(mat);
+      }
+    },
+    update(dt) {
+      if (!mats.length) return;
+      const sd = sun.position.clone().sub(sun.target.position).normalize(), day = GAME.daylight();
+      for (const m of mats) { const u = m.uniforms; u.uTime.value += dt; u.uSunDir.value.copy(sd); u.uSun.value.setRGB(1, 0.85, 0.6).multiplyScalar(0.25 + day * 0.9); if (scene.fog) u.uSky.value.copy(scene.fog.color).multiplyScalar(0.8 + day * 0.4); }
+    },
+  };
+  return W;
+})();
+// ===================== LIV I VÄRLDEN =====================
+// Fåglar över de öppna zonerna, eldflugor i skymningen, råttor i underjorden och folk på gatorna i Blackford.
+const AMBIENT = (() => {
+  let birds = [], walkers = [], zone = null, pending = null;
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x2a2228, side: THREE.DoubleSide }), gullMat = new THREE.MeshBasicMaterial({ color: 0xe8e6ea, side: THREE.DoubleSide });
+  const wingGeo = (() => { const s = new THREE.Shape(); s.moveTo(0, 0.07); s.lineTo(0.18, 0.05); s.lineTo(0.42, -0.06); s.lineTo(0.2, -0.04); s.lineTo(0, -0.07); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); })();
+  function bird(G, gull) {
+    const g = new THREE.Group(), mat = gull ? gullMat : birdMat;
+    const body = new THREE.Mesh(ASSETS.GEO.sphere, mat); body.scale.set(0.07, 0.06, 0.2); g.add(body);
+    const wl = new THREE.Mesh(wingGeo, mat), wr = new THREE.Mesh(wingGeo, mat); wr.scale.x = -1; g.add(wl, wr);
+    g.scale.setScalar(gull ? 1.4 : 1.1);
+    G.add(g);
+    return { g, wl, wr, cx: WORLD.W * (0.3 + Math.random() * 0.4), cz: WORLD.H * (0.3 + Math.random() * 0.4), rad: 4 + Math.random() * 8, a: Math.random() * 6, sp: (0.18 + Math.random() * 0.2) * (Math.random() < 0.5 ? -1 : 1), y: 5 + Math.random() * 3, t: Math.random() * 10, glide: 0 };
+  }
+  function person(G, look, scale = 1) {
+    const b = ASSETS.humanoid(look); b.group.scale.setScalar(scale); b.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; } }); G.add(b.group); return b;
+  }
+  function rat(G) {
+    const g = new THREE.Group(), fur = ASSETS.bodyMat('#4a3e36', { roughness: 1 }), pink = ASSETS.bodyMat('#b07a70');
+    const body = new THREE.Mesh(ASSETS.GEO.sphere, fur); body.scale.set(0.11, 0.08, 0.2); body.position.y = 0.08; g.add(body);
+    const head = new THREE.Mesh(ASSETS.GEO.cone, fur); head.scale.set(0.07, 0.12, 0.07); head.rotation.x = Math.PI / 2; head.position.set(0, 0.09, 0.2); g.add(head);
+    const tail = new THREE.Mesh(ASSETS.GEO.cyl, pink); tail.scale.set(0.012, 0.3, 0.012); tail.rotation.x = 1.3; tail.position.set(0, 0.05, -0.32); g.add(tail);
+    G.add(g); return { group: g, rig: g };
+  }
+  const coats = ['#5a4a3a', '#3a4a5a', '#6a3a2a', '#4a5a3a', '#5a3a5a', '#7a6a4a', '#2a2a34'], skins = ['#e0b090', '#c89070', '#8a5a3a', '#f0c8a8', '#a87050'], hats = ['none', 'wide', 'top', 'cap', 'none'];
+  const A = {
+    setup(G, id, def) { birds = []; walkers = []; zone = id; pending = { G, id, def }; },
+    // körs först när byggnader, kistor och föremål har lagts ut, så att ingen hamnar inuti ett hus
+    spawn({ G, id, def }) {
+      const outdoor = !def.dark && def.ground !== 'none';
+      if (outdoor) { const n = def.ground === 'clouds' ? 5 : 4; for (let i = 0; i < n; i++) birds.push(bird(G, def.ground === 'clouds')); }
+      const floor = []; for (let r = 0; r < WORLD.H; r++) for (let c = 0; c < WORLD.W; c++) if (!WORLD.blocked(c, r) && WORLD.floorAt(c, r)) floor.push([c, r]);
+      if (!floor.length) return;
+      const spawn = (kind, n, mk, speed) => { for (let i = 0; i < n; i++) { const [c, r] = floor[(Math.random() * floor.length) | 0]; const b = mk(); b.group.position.set(c, 0, r); walkers.push({ kind, b, x: c, z: r, path: [], wait: Math.random() * 3, speed, walk: Math.random() * 6, face: 0 }); } };
+      if (id === 'blackford') spawn('folk', 5, () => person(G, { coat: coats[(Math.random() * coats.length) | 0], pants: '#2a2420', skin: skins[(Math.random() * skins.length) | 0], hat: hats[(Math.random() * hats.length) | 0], hatC: '#1e1a18', hair: Math.random() < 0.5 ? '#3a2a1a' : '#8a6a3a', robe: Math.random() < 0.3 }, 0.95), 1.25);
+      if (def.dark) spawn('rat', 4, () => rat(G), 2.6);
+    },
+    update(dt, t) {
+      if (!WORLD.group) return;
+      if (pending) { const p = pending; pending = null; if (p.G === WORLD.group) this.spawn(p); }
+      for (const b of birds) {
+        b.t += dt; b.a += b.sp * dt; b.glide -= dt; if (b.glide < -2.5) b.glide = 1.5 + Math.random() * 2;
+        const x = b.cx + Math.cos(b.a) * b.rad, z = b.cz + Math.sin(b.a) * b.rad * 0.7, y = b.y + Math.sin(b.t * 0.7) * 0.4;
+        b.g.position.set(x, y, z); b.g.rotation.y = Math.atan2(-Math.sin(b.a) * b.sp, Math.cos(b.a) * b.sp * 0.7);
+        const flap = b.glide > 0 ? 0.15 : Math.sin(b.t * 11) * 0.5; b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
+      }
+      const P = GAME.player;
+      for (const w of walkers) {
+        const g = w.b.group;
+        if (w.kind === 'rat' && P && !w.path.length && Math.hypot(P.pos.x - w.x, P.pos.z - w.z) < 2.2) w.wait = 0;
+        if (!w.path.length) {
+          w.wait -= dt;
+          if (w.wait <= 0) {
+            const R = w.kind === 'rat' ? 6 : 10, c1 = Math.round(w.x + (Math.random() - 0.5) * 2 * R), r1 = Math.round(w.z + (Math.random() - 0.5) * 2 * R);
+            if (!WORLD.blocked(c1, r1) && WORLD.floorAt(c1, r1)) { const p = WORLD.path(Math.round(w.x), Math.round(w.z), c1, r1, null, 600); if (p && p.length) w.path = p; }
+            w.wait = w.kind === 'rat' ? 0.5 + Math.random() * 2.5 : 1.5 + Math.random() * 5;
+          }
+        } else {
+          const [c, r] = w.path[0], dx = c - w.x, dz = r - w.z, d = Math.hypot(dx, dz), st = w.speed * dt;
+          if (d <= st) { w.x = c; w.z = r; w.path.shift(); } else { w.x += dx / d * st; w.z += dz / d * st; w.face = Math.atan2(dx, dz); }
+        }
+        const moving = w.path.length > 0; if (moving) w.walk += dt * w.speed * 5.5;
+        let df = w.face - g.rotation.y; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; g.rotation.y += df * (1 - Math.exp(-dt * 10));
+        g.position.set(w.x, 0, w.z);
+        const B = w.b;
+        if (w.kind === 'folk') { const sw = moving ? Math.sin(w.walk) * 0.55 : 0; B.legL.rotation.x = sw; B.legR.rotation.x = -sw; B.armL.rotation.x = -sw * 0.6; B.armR.rotation.x = sw * 0.6; B.rig.position.y = moving ? Math.abs(Math.sin(w.walk)) * 0.04 : Math.sin(t * 2 + w.walk) * 0.008; }
+        else g.position.y = moving ? Math.abs(Math.sin(w.walk * 2)) * 0.03 : 0;
+      }
+      // eldflugor i skymningen och i den viskande skogen; droppar i mörka zoner
+      const def = WORLD.def; if (!def || !P) return;
+      const night = GAME.daylight() < 0.35;
+      if (!def.dark && def.ground !== 'none' && (night || zone === 'whisperwood') && chance(dt * (zone === 'whisperwood' ? 7 : 4))) {
+        const x = P.pos.x + rnd(-9, 9), z = P.pos.z + rnd(-7, 7), c = Math.round(x), r = Math.round(z);
+        if (WORLD.inside(c, r)) PARTICLES.emit({ x, y: rnd(0.3, 1.8), z, vx: rnd(-0.25, 0.25), vy: rnd(-0.05, 0.12), vz: rnd(-0.25, 0.25), life: rnd(2.5, 4.5), size: 0.13, size1: 0.05, color: zone === 'whisperwood' ? 0x9affe0 : 0xd8ff6a, add: true });
+      }
+      if (def.dark && chance(dt * 3)) PARTICLES.emit({ x: P.pos.x + rnd(-8, 8), y: 4, z: P.pos.z + rnd(-6, 6), vy: -1, life: 1.2, size: 0.05, color: 0x8ab0c8, alpha: 0.6, grav: 9 });
+      for (const f of FX_FLAGS) if (f.parent) { f.userData.flap += dt; f.rotation.x += Math.sin(f.userData.flap * 2.3) * dt * 0.4; }
+    },
+  };
+  return A;
+})();
+{
+  const baseExtra = WORLD.zoneExtra;
+  WORLD.zoneExtra = function (G, id, def, R, batch) {
+    for (let i = FX_FLAGS.length - 1; i >= 0; i--) if (FX_FLAGS[i].parent !== G) FX_FLAGS.splice(i, 1);
+    if (baseExtra) baseExtra.call(this, G, id, def, R, batch);
+    WATER.build(G, def); AMBIENT.setup(G, id, def);
+  };
+  const baseWU = WORLD.update;
+  WORLD.update = function (dt, t) { baseWU.call(this, dt, t); WATER.update(dt); AMBIENT.update(dt, t); };
+}
+/* ===================== BESTIARIUM, TIPS OCH SLUTSKÄRM ================ */
+addText({
+  bestiary: ['Bestiary', 'Bestiarium'], bestCount: ['Discovered {0} of {1}', 'Upptäckta {0} av {1}'], bestUnknown: ['Unknown creature', 'Okänd varelse'],
+  bestHint: ['Meet a creature to learn about it. Defeat it to learn more.', 'Möt en varelse för att lära dig om den. Besegra den för att lära dig mer.'],
+  bestKills: ['Defeated: {0}', 'Besegrade: {0}'], bestHp: ['Health', 'Hälsa'], bestArmor: ['Armour', 'Rustning'], bestDef: ['Defence', 'Försvar'], bestDmg: ['Damage', 'Skada'], bestSpeed: ['Speed', 'Fart'],
+  bestHidden: ['Defeat one to learn its strength.', 'Besegra en för att lära känna dess styrka.'],
+  trMech: ['Mechanical', 'Mekanisk'], trMagic: ['Aether-touched', 'Eterberörd'], trSplit: ['Splits when slain', 'Delar sig när den dör'], trStill: ['Stationary', 'Orörlig'], trBoss: ['Boss', 'Boss'], trFast: ['Fast', 'Snabb'], trHuman: ['Human', 'Människa'],
+  // berättande texter om varje fiende
+  lore_scav: ['Moor folk who follow smoke on the horizon. A downed airship is a year\'s wages to them, and they do not share.', 'Hedfolk som följer rök vid horisonten. Ett nedstörtat luftskepp är en årslön för dem, och de delar inte.'],
+  lore_thug: ['Muscle for the Ratchet gang. They break kneecaps by the hour and bargain like fishwives.', 'Muskler åt Ratchet-gänget. De knäcker knäskålar per timme och prutar som fiskmånglare.'],
+  lore_gunman: ['Hired guns with cheap pistols and expensive debts. They shoot first because they cannot afford to miss.', 'Legoskyttar med billiga pistoler och dyra skulder. De skjuter först eftersom de inte har råd att missa.'],
+  lore_guard: ['Blackford\'s watch: brass buttons, long rapiers and longer memories for faces.', 'Blackfords vakt: mässingsknappar, långa värjor och ännu längre minne för ansikten.'],
+  lore_clockrat: ['Wind-up vermin built as sewer cleaners. Their keys were lost decades ago; they wind each other now.', 'Uppdragbara skadedjur byggda för att rensa kloaker. Nycklarna försvann för decennier sedan; nu drar de upp varandra.'],
+  lore_hound: ['Guild-built trackers with bellows for lungs. They can smell coal smoke on a coat three days old.', 'Gilletillverkade spårhundar med blåsbälgar till lungor. De känner kolröken på en tre dagar gammal rock.'],
+  lore_wisp: ['Loose aether that has learned to want things. It wants warmth most of all, and takes it.', 'Lös eter som har lärt sig att vilja. Mest av allt vill den ha värme, och tar den.'],
+  lore_cultist: ['Acolytes of Silas Crane who traded their names for a spark of the old power. The spark burns them too.', 'Silas Cranes adepter som bytte bort sina namn mot en gnista av den gamla kraften. Gnistan bränner dem också.'],
+  lore_automaton: ['Sentinels from before the Accord, still guarding doors whose owners are dust.', 'Väktare från tiden före fördraget som ännu vaktar dörrar vars ägare är stoft.'],
+  lore_silas: ['Once the Conclave\'s brightest student. He believes the Core will end the war between gear and spell. He is half right.', 'En gång konklavens skarpaste elev. Han tror att kärnan ska avsluta kriget mellan kugge och besvärjelse. Han har till hälften rätt.'],
+  lore_colossus: ['A war engine of brass and bound lightning, buried after the Accord. Crane dug it up.', 'En krigsmaskin av mässing och bunden blixt, begravd efter fördraget. Crane grävde upp den.'],
+  lore_mudlark: ['Children of the Undercity grown up hard. They know every pipe and every price.', 'Undre stadens barn som vuxit upp i hårda tag. De kan varje rör och varje pris.'],
+  lore_ratking: ['Mott rules the tunnels from a throne of salvaged pews. He keeps a shotgun, a monocle and a grudge against the sun.', 'Mott styr tunnlarna från en tron av bärgade kyrkbänkar. Han har ett hagelgevär, en monokel och agg mot solen.'],
+  lore_slime: ['Runoff from the Conclave\'s cisterns that began to crawl. Cut it and you have two problems.', 'Avrinning från konklavens cisterner som började krypa. Hugg den och du har två problem.'],
+  lore_slimelet: ['A small slime with big ambitions. It will grow, given time and someone to eat.', 'En liten slemklump med stora ambitioner. Den växer, med tiden och någon att äta.'],
+  lore_slimequeen: ['The mother of the cisterns. Everything that fell into the water became part of her.', 'Cisternernas moder. Allt som föll i vattnet blev en del av henne.'],
+  lore_crawler: ['Armoured pit beetles that nest in slag heaps. Their shells sell well to armourers.', 'Bepansrade gropbaggar som bygger bo i slagghögar. Skalen säljer bra hos rustningssmeder.'],
+  lore_moth: ['Wood moths drunk on aether. The dust on their wings sends you to sleep.', 'Skogsfjärilar som berusats av eter. Stoftet på vingarna söver den som andas in det.'],
+  lore_briarwolf: ['Wolves grown through with thorn. The Whisperwood keeps them as hounds keep a house.', 'Vargar genomvuxna av törne. Viskande skogen håller dem som hundar håller ett hus.'],
+  lore_golem: ['Foundry labourers of iron and steam who stopped taking orders the night the furnaces went out.', 'Gjuteriarbetare av järn och ånga som slutade lyda order natten då ugnarna slocknade.'],
+  lore_turret: ['Bolted to the floor and fed by belts of brass. It never sleeps and never runs out of patience.', 'Fastbultad i golvet och matad med band av mässing. Den sover aldrig och tappar aldrig tålamodet.'],
+  lore_drone: ['Little propeller spies of the Skydock. They report to someone, and they shoot at everyone else.', 'Små propellerspioner från luftskeppshamnen. De rapporterar till någon och skjuter på alla andra.'],
+  lore_marine: ['Sky marines of the Sovereign\'s crew: rifles, harnesses and no fear of falling.', 'Luftmariner ur Sovereigns besättning: gevär, selar och ingen rädsla för att falla.'],
+  lore_foreman: ['Foreman Grist welded himself into his own machine to keep the foundry running. It is still running.', 'Förman Grist svetsade fast sig själv i sin egen maskin för att hålla gjuteriet igång. Det går fortfarande.'],
+  lore_thornqueen: ['The heart of the Whisperwood made flesh and briar. She remembers when the moor was forest.', 'Viskande skogens hjärta gjort till kött och törne. Hon minns när heden var skog.'],
+  lore_architect: ['The mind behind the Meridian\'s fall. She built the storm vanes that brought it down and wants the sky for herself.', 'Hjärnan bakom Meridians fall. Hon byggde stormvingarna som fällde skeppet och vill ha himlen för sig själv.'],
+  // tips för nya spelare
+  tipTitle: ['Tip', 'Tips'], tipOk: ['Got it', 'Uppfattat'],
+  tip_move: ['Click the ground to walk and click people to talk. WASD or the arrow keys also move you.', 'Klicka på marken för att gå och på folk för att prata. WASD eller piltangenterna fungerar också.'],
+  tip_move_touch: ['Tap the ground to walk and tap people to talk.', 'Tryck på marken för att gå och på folk för att prata.'],
+  tip_combat: ['Combat! Press Space (or the RT button) to switch to turn-based mode. Each action then costs action points, shown as orbs.', 'Strid! Tryck mellanslag (eller RT-knappen) för turbaserat läge. Varje handling kostar då handlingspoäng, som visas som klot.'],
+  tip_combat_touch: ['Combat! Tap the RT button to switch to turn-based mode. Each action then costs action points, shown as orbs.', 'Strid! Tryck på RT-knappen för turbaserat läge. Varje handling kostar då handlingspoäng, som visas som klot.'],
+  tip_hurt: ['You are badly hurt. Use a healing item from the quickbar (keys 1–6) or rest (R) when no enemies are near.', 'Du är svårt skadad. Använd ett läkande föremål i snabbfältet (tangent 1–6) eller vila (R) när inga fiender är nära.'],
+  tip_level: ['Level up! You have character points to spend on the character sheet (P).', 'Ny nivå! Du har karaktärspoäng att fördela på karaktärsbladet (P).'],
+  tip_exit: ['The glowing arrows lead out of the area. The map (M) takes you to places you know.', 'De lysande pilarna leder ut ur området. Kartan (M) tar dig till platser du känner till.'],
+  tip_jam: ['Firearms and gadgets jam more often the more Magick you carry. The Tech–Magick bar shows your balance.', 'Skjutvapen och prylar kärvar oftare ju mer magi du bär på. Teknik–magi-mätaren visar din balans.'],
+  tip_bestiary: ['New creature! You can read about it in the Bestiary tab of the journal (J).', 'Ny varelse! Du kan läsa om den under fliken Bestiarium i dagboken (J).'],
+  // slutskärmen
+  endStatsTitle: ['Your journey', 'Din resa'], esLevel: ['Level', 'Nivå'], esQuests: ['Quests completed', 'Avklarade uppdrag'], esKills: ['Foes defeated', 'Besegrade fiender'],
+  esBest: ['Creatures discovered', 'Upptäckta varelser'], esTime: ['Time on the road', 'Tid på vägen'], esGold: ['Shillings', 'Shilling'], esDays: ['{0} days, {1} hours', '{0} dagar, {1} timmar'], esDay1: ['1 day, {0} hours', '1 dag, {0} timmar'], esHours: ['{0} hours', '{0} timmar'],
+  ep_hilda: ['Hilda Kettleby goes back to her forge and hangs your portrait above the anvil, where the sparks can see it.', 'Hilda Kettleby går tillbaka till sin smedja och hänger ditt porträtt ovanför städet, där gnistorna kan se det.'],
+  ep_seraphine: ['Seraphine Vale writes a book about the journey. The Conclave bans it, which makes it a bestseller.', 'Seraphine Vale skriver en bok om resan. Konklaven förbjuder den, vilket gör den till en storsäljare.'],
+  ep_spider: ['The spider automaton follows you home and builds a web of brass wire in your attic. It catches burglars.', 'Spindelautomaten följer med dig hem och bygger ett nät av mässingstråd på vinden. Det fångar inbrottstjuvar.'],
+  ep_tamsin: ['Tamsin Hale never lands for long. On clear nights you can see her running lights cross the moor.', 'Tamsin Hale landar aldrig länge. Klara nätter syns hennes lanternor korsa heden.'],
+});
+// ===================== BESTIARIUM =====================
+const BESTIARY = {
+  order: ['scav', 'thug', 'gunman', 'guard', 'clockrat', 'hound', 'wisp', 'cultist', 'automaton', 'mudlark', 'slime', 'slimelet', 'crawler', 'moth', 'briarwolf', 'golem', 'turret', 'drone', 'marine', 'silas', 'colossus', 'ratking', 'slimequeen', 'foreman', 'thornqueen', 'architect'],
+  data() { return GAME.flags.bestiary || (GAME.flags.bestiary = {}); },
+  entry(t) { const d = this.data(); return d[t] || null; },
+  seen(t) {
+    if (!t || !CONFIG.foes[t] || !this.order.includes(t)) return; const d = this.data();
+    if (!d[t]) { d[t] = { k: 0 }; TIPS.show('bestiary'); }
+  },
+  kill(t) { if (!t || !this.order.includes(t)) return; this.seen(t); this.data()[t].k++; },
+  count() { return this.order.filter((t) => this.data()[t]).length; },
+  traits(t) {
+    const f = CONFIG.foes[t], out = [];
+    if (f.xp >= 200) out.push('trBoss'); if (f.mech) out.push('trMech'); if (f.magic) out.push('trMagic'); if (f.split) out.push('trSplit'); if (f.immobile) out.push('trStill'); if ((f.speed || 3) >= 4) out.push('trFast');
+    if (!f.mech && !f.magic && f.gold) out.push('trHuman');
+    return out;
+  },
+};
+UI.journalTab = UI.journalTab || 'active'; UI.bestSel = null;
+{
+  const baseJ = UI.p_journal, baseBJ = UI.b_journal;
+  const tabBtn = (cur) => `<button class="btn ${cur === 'codex' ? 'on' : ''}" data-tab="codex">${T('bestiary')}</button>`;
+  UI.p_journal = function () {
+    if (this.journalTab !== 'codex') return baseJ.call(this).replace('</div>', tabBtn(this.journalTab) + '</div>');
+    const tabs = baseJ.call(this).split('</div>')[0] + tabBtn('codex') + '</div>';
+    const list = BESTIARY.order.map((t) => { const e = BESTIARY.entry(t); return `<button class="best-item ${this.bestSel === t ? 'on' : ''} ${e ? '' : 'unk'}" data-best="${t}" ${e ? '' : 'disabled'}>${e ? esc(T('f_' + t)) : '???'}${e && e.k ? `<small>×${e.k}</small>` : ''}</button>`; }).join('');
+    let det = `<p class="small">${T('bestHint')}</p>`;
+    const t = this.bestSel && BESTIARY.entry(this.bestSel) ? this.bestSel : null;
+    if (t) {
+      const f = CONFIG.foes[t], e = BESTIARY.entry(t), w = CONFIG.items[f.weapon] || {}, known = e.k > 0;
+      const tr = BESTIARY.traits(t).map((k) => `<span class="trait ${k}">${T(k)}</span>`).join('');
+      const st = known ? `<div class="best-stats"><span>${T('bestHp')}</span><b>${f.hp}</b><span>${T('bestArmor')}</span><b>${f.armor}</b><span>${T('bestDef')}</span><b>${f.def}</b><span>${T('bestDmg')}</span><b>${w.dmg ? w.dmg[0] + '–' + w.dmg[1] : '?'}</b><span>${T('bestSpeed')}</span><b>${f.immobile ? '—' : (f.speed || 3).toFixed(1)}</b></div>` : `<p class="small"><i>${T('bestHidden')}</i></p>`;
+      det = `<div class="best-head"><canvas id="best-art" width="120" height="120"></canvas><div><h3>${esc(T('f_' + t))}</h3><div>${tr}</div><div class="small">${T('bestKills', e.k)}</div></div></div><p class="lore">${esc(T('lore_' + t))}</p>${st}`;
+    }
+    return `${tabs}<div class="small" style="margin:4px 0 8px">${T('bestCount', BESTIARY.count(), BESTIARY.order.length)}</div><div class="best"><div class="best-list">${list}</div><div class="best-det">${det}</div></div>`;
+  };
+  UI.b_journal = function (body) {
+    baseBJ.call(this, body);
+    body.querySelectorAll('[data-best]').forEach((b) => { b.onclick = () => { this.bestSel = b.dataset.best; AUDIO.ui(); this.render(); }; });
+    const cv = body.querySelector('#best-art'); if (cv) BESTIARY.drawArt(cv, this.bestSel);
+  };
+}
+// ett emblem per varelse: färg efter art, siluett av huvudform och små symboler för egenskaperna
+BESTIARY.drawArt = function (cv, t) {
+  const g = cv.getContext('2d'), f = CONFIG.foes[t], W = cv.width;
+  const col = f.mech ? ['#6a5a3a', '#c59b47'] : f.magic ? ['#2a3a5a', '#7ae0e8'] : f.gold ? ['#4a2a22', '#d8a070'] : ['#2a3a22', '#9ac070'];
+  const gr = g.createRadialGradient(W / 2, W / 2, 6, W / 2, W / 2, W / 2); gr.addColorStop(0, col[0]); gr.addColorStop(1, '#120c08'); g.fillStyle = gr; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 3, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#c59b47'; g.lineWidth = 3; g.stroke(); g.lineWidth = 1; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 9, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = col[1]; g.globalAlpha = 0.9; g.save(); g.translate(W / 2, W / 2 + 6);
+  const s = (f.size || 1) > 1.3 ? 1.15 : f.hp < 12 ? 0.75 : 1; g.scale(s, s);
+  const look = f.look;
+  if (['scav', 'thug', 'gunman', 'guard', 'cultist', 'silas', 'mudlark', 'mott', 'marine', 'architect'].includes(look) || f.gold) { g.beginPath(); g.arc(0, -22, 12, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(-20, 28); g.quadraticCurveTo(-20, -8, 0, -8); g.quadraticCurveTo(20, -8, 20, 28); g.fill(); if (f.magic) { g.fillRect(-26, -30, 3, 50); } }
+  else if (['rat', 'hound', 'briarwolf'].includes(look)) { g.beginPath(); g.ellipse(-4, 4, 26, 12, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.moveTo(18, -6); g.lineTo(36, 2); g.lineTo(18, 10); g.fill(); for (const x of [-20, -8, 6, 14]) g.fillRect(x, 12, 4, 14); }
+  else if (/slime/.test(look)) { g.beginPath(); g.moveTo(-28, 22); g.quadraticCurveTo(-30, -20, 0, -24); g.quadraticCurveTo(30, -20, 28, 22); g.closePath(); g.fill(); g.fillStyle = '#120c08'; g.beginPath(); g.arc(-8, -4, 4, 0, 7); g.arc(8, -4, 4, 0, 7); g.fill(); }
+  else if (look === 'moth' || look === 'wisp' || look === 'drone') { g.beginPath(); g.ellipse(0, 0, 7, 16, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 0.6; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * 20, -6, 16, 10, d * 0.4, 0, Math.PI * 2); g.fill(); } }
+  else if (look === 'crawler') { g.beginPath(); g.ellipse(0, 4, 24, 16, 0, 0, Math.PI * 2); g.fill(); g.strokeStyle = col[1]; g.lineWidth = 3; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * 8, 10); g.lineTo(i * 14, 28); g.stroke(); } }
+  else if (look === 'turret') { g.fillRect(-18, 0, 36, 24); g.beginPath(); g.arc(0, 0, 14, Math.PI, 0); g.fill(); g.fillRect(8, -10, 28, 6); }
+  else if (look === 'thornqueen') { g.beginPath(); g.arc(0, -20, 11, 0, 7); g.fill(); g.beginPath(); g.moveTo(-24, 30); g.lineTo(0, -8); g.lineTo(24, 30); g.fill(); for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * 7, -30); g.lineTo(i * 7 - 3, -40); g.lineTo(i * 7 + 3, -40); g.fill(); } }
+  else { g.fillRect(-18, -14, 36, 40); g.fillRect(-10, -34, 20, 18); g.fillRect(-30, -10, 10, 30); g.fillRect(20, -10, 10, 30); g.fillStyle = '#ffd27a'; g.fillRect(-6, -28, 4, 4); g.fillRect(2, -28, 4, 4); }
+  g.restore(); g.globalAlpha = 1;
+};
+// håll räkningen: sedda fiender och besegrade
+{
+  const baseKill = COMBAT.kill;
+  COMBAT.kill = function (t, src) { const was = t.dead; baseKill.call(this, t, src); if (!was && t.ftype && t.team !== 'party') BESTIARY.kill(t.ftype); };
+}
+// ===================== TIPS =====================
+const TIPS = (() => {
+  const KEY = 'aether-iron.tips', touch = matchMedia('(pointer: coarse)').matches;
+  let shown = {}; try { shown = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* privat läge */ }
+  const queue = []; let cur = null, life = 0;
+  const el = document.createElement('div'); el.id = 'tipbox'; el.className = 'parch hidden'; document.body.appendChild(el);
+  const P = {
+    show(id) {
+      if (!SETTINGS.get('tips') || shown[id] || queue.includes(id) || cur === id) return;
+      queue.push(id);
+    },
+    open(id) {
+      cur = id; life = 14; shown[id] = 1; try { localStorage.setItem(KEY, JSON.stringify(shown)); } catch (e) { /* privat läge */ }
+      const key = touch && TX['tip_' + id + '_touch'] ? 'tip_' + id + '_touch' : 'tip_' + id;
+      el.innerHTML = `<b>${T('tipTitle')}</b><span>${esc(T(key))}</span><button class="btn small-btn">${T('tipOk')}</button>`;
+      el.querySelector('button').onclick = () => { AUDIO.ui(); this.close(); };
+      el.classList.remove('hidden'); el.classList.add('in');
+    },
+    close() { cur = null; el.classList.add('hidden'); },
+    reset() { shown = {}; try { localStorage.removeItem(KEY); } catch (e) { /* privat läge */ } },
+    update(dt) {
+      if (GAME.state !== 'play') { if (cur) this.close(); return; }
+      if (cur) { life -= dt; if (life <= 0) this.close(); return; }
+      if (queue.length && !DIALOGUE.open) this.open(queue.shift());
+    },
+    get current() { return cur; },
+  };
+  return P;
+})();
+// spårar speltid, sedda varelser och när tips ska visas; allt på speltid
+{
+  let acc = 0;
+  const baseTick = tick;
+  // eslint-disable-next-line no-func-assign
+  tick = function (dt) {
+    baseTick(dt);
+    if (GAME.state === 'play') GAME.flags.playT = (GAME.flags.playT || 0) + dt;
+    TIPS.update(dt);
+    acc -= dt; if (acc > 0 || GAME.state !== 'play' || !GAME.player) return; acc = 0.5;
+    const P = GAME.player;
+    if (WORLD.id === 'crash' && GAME.flags.playT > 1.5) TIPS.show('move');
+    for (const a of ACTORS.list) if (a.ftype && !a.dead && a.team !== 'party' && (a.aggro || Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) < 7)) BESTIARY.seen(a.ftype);
+    if (COMBAT.active) TIPS.show('combat');
+    if (P.hp > 0 && P.hp < P.maxHp * 0.4) TIPS.show('hurt');
+    if (CHAR.s.points > 0) TIPS.show('level');
+    for (const e of WORLD.def.exits || []) if (e.tiles.some(([c, r]) => Math.hypot(c - P.pos.x, r - P.pos.z) < 4)) { TIPS.show('exit'); break; }
+  };
+}
+{
+  const baseFloat = UI.float;
+  UI.float = function (text, a, color) { if (a === GAME.player && text === T('jam')) TIPS.show('jam'); return baseFloat.call(this, text, a, color); };
+}
+// ===================== SLUTSKÄRM =====================
+{
+  const baseEnd = UI.showEnd;
+  UI.showEnd = function (kind) {
+    baseEnd.call(this, kind);
+    const box = $('end-box'), qs = QUESTS.order.filter((id) => QUESTS.done(id)).length;
+    const el = Math.max(0, Math.round(GAME.hour - CONFIG.startHour)), days = Math.floor(el / 24), h = el % 24;
+    const eps = [...GAME.partyIds, ...(GAME.spider && !GAME.partyIds.includes('spider') ? ['spider'] : [])].filter((id) => TX['ep_' + id]).map((id) => `<p class="small ep">${esc(T('ep_' + id))}</p>`).join('');
+    const row = (k, v) => `<span>${T(k)}</span><b>${v}</b>`;
+    const stats = `<h3>${T('endStatsTitle')}</h3><div class="end-stats">${row('esLevel', CHAR.s.level)}${row('esQuests', qs)}${row('esKills', CHAR.s.kills)}${row('esBest', BESTIARY.count() + ' / ' + BESTIARY.order.length)}${row('esGold', CHAR.s.gold)}${row('esTime', (days === 0 ? T('esHours', h) : days === 1 ? T('esDay1', h) : T('esDays', days, h)))}</div>`;
+    const btn = box.querySelector('#btn-end-quit');
+    btn.insertAdjacentHTML('beforebegin', eps + stats);
+    const old = [...box.querySelectorAll('p b')].find((b) => b.parentElement && b.parentElement.tagName === 'P'); if (old) old.parentElement.remove();
+  };
+}
+document.head.insertAdjacentHTML('beforeend', `<style>
+  .best { display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+  .best-list { display: flex; flex-direction: column; gap: 3px; max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+  .best-item { text-align: left; background: rgba(60, 40, 20, .12); border: 1px solid rgba(110, 79, 29, .35); color: #2a1a0c; padding: 6px 9px; font: inherit; font-size: 14px; border-radius: 3px; cursor: pointer; min-height: 34px; display: flex; justify-content: space-between; align-items: center; }
+  .best-item.on { background: rgba(184, 134, 46, .35); border-color: #8a5a1a; }
+  .best-item.unk { color: rgba(42, 26, 12, .4); cursor: default; font-style: italic; }
+  .best-item small { opacity: .65; }
+  .best-head { display: flex; gap: 14px; align-items: center; }
+  .best-head h3 { margin: 0 0 4px; border: 0; }
+  #best-art { width: 96px; height: 96px; flex: none; }
+  .trait { display: inline-block; font-size: 12px; padding: 1px 7px; margin: 0 4px 4px 0; border-radius: 9px; background: rgba(60, 40, 20, .18); }
+  .trait.trBoss { background: #7a1e14; color: #f4d9a0; } .trait.trMech { background: rgba(160, 120, 40, .35); } .trait.trMagic { background: rgba(60, 160, 170, .3); }
+  .lore { font-style: italic; line-height: 1.45; }
+  .best-stats { display: grid; grid-template-columns: auto auto auto auto; gap: 4px 14px; max-width: 360px; }
+  .best-stats b { text-align: right; }
+  #tipbox { position: fixed; left: 50%; top: max(140px, calc(env(safe-area-inset-top) + 134px)); transform: translateX(-50%); width: min(470px, calc(100vw - 24px)); z-index: 12; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; font-size: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+  #tipbox.in { animation: tipin .35s ease-out; }
+  #tipbox b { color: #7a1e14; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+  @keyframes tipin { from { opacity: 0; transform: translate(-50%, -12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  .end-stats { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 4px 18px; text-align: left; max-width: 520px; margin: 6px auto 14px; }
+  .end-stats b { text-align: right; }
+  .ep { font-style: italic; }
+  @media (max-width: 760px) {
+    .best { grid-template-columns: 1fr; } .best-list { max-height: 26vh; display: grid; grid-template-columns: 1fr 1fr; }
+    .end-stats { grid-template-columns: 1fr auto; }
+    #tipbox { top: auto; bottom: calc(var(--ui, 1) * 250px); grid-template-columns: 1fr auto; } #tipbox b { grid-column: 1 / -1; }
+  }
+</style>`);
 // ---------- start ----------
 addEventListener('resize', resize); resize();
 $('btn-new').onclick = () => { AUDIO.init(); AUDIO.ui(); UI.openCreate(); };
@@ -4738,7 +5546,7 @@ $('btn-mute').style.opacity = AUDIO.muted ? 0.45 : 1;
 $('boot-msg').remove();
 UI.toTitle();
 loop();
-window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, STATUS, FX, MINIMAP, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
+window.__game = { GAME, WORLD, ACTORS, CHAR, COMBAT, DIALOGUE, QUESTS, CRAFT, UI, AUDIO, CONFIG, TEXT, TX, LANG, INPUT, STATUS, FX, MINIMAP, SETTINGS, INV, AMBIENT, WATER, JUICE, camera, renderer, THREE, tick, step(n, dt = 1 / 30) { for (let i = 0; i < n; i++) tick(dt); } };
 window.__aiBooted = true;
 </script>
 </body>
