@@ -17,6 +17,7 @@ och pekskärm. Texten i spelen är på engelska som standard, med svenska som va
 | [Bastion Protocol](bastion-protocol/) | Tower defense i 3D på en svävande basaltö. Bygg och uppgradera tre sorters torn längs energibanan och skydda kärnan mot tio vågor av geometriska drönare, sedan oändligt läge. EMP-puls, 2× hastighet. | three.js r160 med bloom, canvastexturer, Web Audio |
 | [Ashen Crown](ashen-crown/) (Askkronan) | Isometriskt action-rollspel. Tre klasser med egna förmågor, två vapen med sällsynthet och slumpade egenskaper, ett läger med uppdragsgivare, smed och alkemist, tre zoner med fyra fiendetyper och tre bossar. Sparas i webbläsaren. | three.js r160 med bloom och skuggor, canvastexturer, Web Audio med generativ musik |
 | [Aether & Iron](aether-iron/) (Eter & Järn) | Isometriskt rollspel där ångteknik och magi krockar. Skapa en figur, prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar och bomber, värva följeslagare och välj ett av fem slut. Två akter, åtta områden (kloaker, gjuteri, skog, luftdocka ovanför molnen), elva uppdrag, 26 fiendetyper med gift, brand och rankor och ett bestiarium, minikarta och världskarta med bakhåll, inställningar för ljud, grafik och gränssnitt, tips för nya spelare. | three.js r160 med bloom, färggradering, ljuskäglor, vattenskuggare, väder och partiklar, canvastexturer och porträtt, Web Audio med musik per område |
+| [Apex Drift](apex-drift/) | Arkadracing i 3D i skymningen. Drifta genom kurvorna för att ladda boost, kör om fem AI-förare och slå checkpoint-klockan. Tre bilar, tre banor (kustväg i solnedgång, neonstad, snöigt bergspass) med broar och tunnlar, pekkontroller för mobil. | three.js r160 med bloom, banor sveps längs en CatmullRomCurve3, canvastexturer, Web Audio med motorljud och synthwave |
 
 ### Lyktbäraren
 
@@ -82,6 +83,17 @@ Klasser, vapen, fiender, bossar, styrning och kartor beskrivs i [spelets README]
 Figurskapande, Magi/Teknik-mätaren, strid, uppdrag, kartornas uppbyggnad och tester finns i
 [spelets README](aether-iron/README.md).
 
+### Apex Drift
+
+![Apex Drift: drift genom en kurva på Sunset Coast med glödande däckspår](apex-drift/docs/screenshot.jpg)
+
+| | |
+|---|---|
+| ![Neon City om natten](apex-drift/docs/city.jpg) | ![Frost Pass i snön](apex-drift/docs/frost.jpg) |
+| Neon City | Frost Pass |
+
+Styrning, bilar, banornas uppbyggnad och tester finns i [spelets README](apex-drift/README.md).
+
 ## Hur ett spel är byggt
 
 - En mapp per spel med `index.html`, en `README.md`, skärmdumpar i `docs/` och ett test i `test/play.js`.
@@ -107,6 +119,7 @@ node cinder-brass/test/play.js
 node bastion-protocol/test/play.js
 node ashen-crown/test/play.js
 node aether-iron/test/play.js
+node apex-drift/test/play.js
 ```
 
 Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
