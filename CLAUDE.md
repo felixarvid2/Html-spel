@@ -17,6 +17,9 @@ comments and the repository's READMEs may stay Swedish.
 | Aether & Iron (isometric steampunk/magick CRPG, three.js) | `aether-iron/` |
 | Apex Drift (3D arcade racing, drift and boost, AI rivals, three tracks, three.js) | `apex-drift/` |
 
+The root `index.html` is the website (GitHub Pages from `main`, https://felixarvid2.github.io/Html-spel/) that
+links to every game. It follows the same language rules and is tested with `node test/site.js`.
+
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
 
 ## How to work
@@ -29,7 +32,9 @@ Lyktbäraren moved here from https://github.com/felixarvid2/test with its histor
   `node <game>/test/play.js` (`THREE_DIR=<node_modules/three>` when the CDN is unreachable). Also check
   screenshots at 1280×720 and 390×844 and fail on console errors.
 - Keep each game's README (controls, level legend, screenshot) up to date.
-- List every new game in the table in the root `README.md`, with a screenshot.
+- List every new game in the table in the root `README.md`, with a screenshot, and on the website: an entry in
+  `CONFIG.games` and its texts in `TEXT.en.games` / `TEXT.sv.games` in the root `index.html`. Run
+  `node test/site.js` (it fails when a game folder is missing from the site; `DOCS=1` refreshes `docs/site*.jpg`).
 - Standing approval from the user: merge every pull request you open here into `main` (merge commit) without
   asking first, once its tests pass.
 - Skills copied from GitHub keep their LICENSE file and are listed with source and licence in
