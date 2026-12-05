@@ -7,10 +7,10 @@ väster om Blackford. En döende professor ger dig Jämviktskärnan (the Equilib
 både Mekanikergillet och Eterkonklaven vill ha. Ta reda på vem som sköt ner skeppet, följ smuggelkristallen genom
 understaden och gjuteriet upp till Arkitektens luftskepp *Sovereign* och bestäm vad som ska hända med kärnan.
 
-Hela spelet ligger i en enda HTML-fil, `index.html` (ca 470 kB). Three.js r160 laddas från jsDelivr via en
+Hela spelet ligger i en enda HTML-fil, `index.html` (ca 540 kB). Three.js r160 laddas från jsDelivr via en
 importmap, så första laddningen kräver internet. Allt annat skapas i koden: figurer, byggnader och vrak byggs
 av three.js-primitiver, texturer, porträtt, ikoner och världskartan ritas på canvas, och ljudeffekter,
-stadsljud och en generativ vals i 3/4-takt syntetiseras med Web Audio. Spelet bygger på designdokumentet
+stadsljud och generativ musik med ett eget tema för varje område syntetiseras med Web Audio. Spelet bygger på designdokumentet
 *Aether & Iron* och dess konceptbild. Berättelse, figurer, platser och grafik är egna.
 
 Texten i spelet är på engelska som standard. Svenska väljer du med knappen **SV**, länken *Spela på svenska*
@@ -32,7 +32,7 @@ på startskärmen, tangenten `L` eller `?lang=sv` i adressen. Valet sparas i web
 | Space | Växla realtid / turbaserat |
 | Enter, E | Avsluta din tur |
 | 1–6 | Snabbplatser: vapen, besvärjelser, salva, elixir, motgift, bomb, urverksspindel |
-| P / I / C / J / M | Figur, packning, tillverkning, uppdragslogg, världskarta |
+| P / I / C / J / M | Figur, packning, tillverkning, uppdragslogg och bestiarium, världskarta |
 | R | Vila (8 timmar, inte nära fiender) |
 | X | Smyg |
 | F5 / F9 | Spara / ladda |
@@ -41,6 +41,16 @@ på startskärmen, tangenten `L` eller `?lang=sv` i adressen. Valet sparas i web
 
 Spelet sparar automatiskt när du byter område, efter strid och när ett uppdrag går framåt. *Continue* på
 startskärmen laddar senaste sparningen.
+
+### Inställningar
+
+*Settings* i menyn (`Esc`) har volym för allt, musik, effekter och miljöljud, grafikkvalitet (låg stänger av
+skuggor, glöd och de flesta partiklar för långsamma enheter; mobiler börjar på mellan), skakande kamera,
+skadesiffror, gränssnittets storlek (90, 100 eller 115 %), turbaserad strid som standard och tips för nya
+spelare. Inställningarna sparas i webbläsaren.
+
+Tipsen dyker upp en gång var när de behövs: hur du går, när den första striden börjar, när livet är lågt, vid ny
+nivå, nära en utgång, när ett vapen hackar och när du möter en ny varelse.
 
 ## Figuren
 
@@ -68,6 +78,12 @@ drar mot Magi, varje ritning mot Teknik. Läget påverkar allt:
 - Hilda lämnar gruppen om du blir för magisk, Seraphine om du blir för teknisk. Båda varnar först.
 - Vissa dialogval kräver ett visst läge, till exempel att störa ut kolossen med teknik eller binda den med magi.
 
+## Packning
+
+`I` visar utrustningen (vapen och rustning) och din kondition till vänster och föremålen i flikar efter sort
+till höger: allt, vapen, rustning, förnödenheter, material, böcker och uppdragsföremål. Håll pekaren över ett föremål för
+detaljer; gröna och röda siffror jämför med det du har på dig. Dubbelklicka för att utrusta, använda eller läsa.
+
 ## Strid
 
 Strid sker i **realtid** som standard: klicka på en fiende så anfaller figuren tills den faller, och tiden
@@ -76,6 +92,11 @@ ordning efter DEX, och varje tur har handlingspoäng (5 + DEX/2): ett steg kosta
 eller en besvärjelse det som står på vapnet. Orangea kulor visar vad handlingen under muspekaren kostar.
 
 Verktygstipset över en fiende visar träffchans, och om mörkret, utfräsning eller hackande sänker den.
+
+Träffar känns: figuren blinkar vitt, knuffas bakåt och trycks ihop, spelet pausar ett ögonblick, och kritiska
+träffar ger större siffror och skakning. Närstrid lämnar en huggbåge i luften, fallna fiender lämnar en pöl
+(olja för maskiner) och ett dammoln, och trasiga maskiner ryker. Ett rött utropstecken visar när en fiende får
+syn på dig.
 
 **Tillstånd** visas som etiketter vid livmätaren och som färg och partiklar på figuren:
 
@@ -110,9 +131,20 @@ intresset efter en stund.
 | The Undercity | Ashworks Foundry |
 | ![Viskskogen: hjärtträdet, Törndrottningen och lysande svampar](docs/whisperwood.jpg) | ![Luftdockan ovanför molnen med luftskeppet Sovereign](docs/skydock.jpg) |
 | The Whisperwood | The Skydock |
+| ![Vraket av Meridian: skrovets spant, höljet och motorgondolen](docs/wreck.jpg) | ![Dammen i Viskskogen med krusningar och skum, lyktmalar och törnvargar](docs/whisperwood-pond.jpg) |
+| Vraket av *Meridian* | Vattenskuggaren i Viskskogen |
 
 Varje område har eget ljus och väder: regn och åska över Blackford, askflagor i gjuteriet, sporer i skogen,
-droppar i kloaken och vind på luftdockan. Gatlyktor kastar ljuspölar och ljuskäglor på natten.
+droppar i kloaken och vind på luftdockan. Gatlyktor kastar ljuspölar och ljuskäglor på natten. Vatten och slam
+har en egen skuggare med krusningar, solglitter och skum mot stranden. Folk promenerar på Blackfords gator,
+fåglar kretsar över de öppna områdena, råttor springer i kloakerna och eldflugor tänds i skymningen.
+
+Vraket av *Meridian* är ett uppbrutet skrov av spant och plankor med relingen kvar, ett hopsjunket hölje med
+blottat skelett, ett vält styrhus, en motorgondol vars propeller fortfarande snurrar och rep mellan delarna.
+
+Musiken har ett tema per område: en vals på heden, en speldosa i Blackford, maskintakt på stationen, långsamma
+klockor i ruinerna, mörk ton under staden, städslag i gjuteriet, harpa i skogen och luftiga ackord på
+luftdockan. Under strid går tempot upp och trummor kommer in.
 
 Uppdrag (Quest Log, `J`), de flesta med flera lösningar. Spårningen till höger under minikartan visar nästa steg.
 
@@ -143,7 +175,15 @@ Uppdrag (Quest Log, `J`), de flesta med flera lösningar. Spårningen till höge
 
 Högst två följeslagare (Hilda, Seraphine eller Tamsin) plus en urverksspindel.
 
+Slutskärmen berättar vad som hände med följeslagarna och visar resan i siffror: nivå, uppdrag, besegrade fiender,
+upptäckta varelser, pengar och hur många dagar resan tog.
+
 ### Fiender
+
+Fliken *Bestiary* i uppdragsloggen (`J`) samlar de 26 varelser du har mött, med en kort berättelse om var och en.
+Besegrar du en får du också veta dess liv, rustning, försvar, skada och fart.
+
+![Bestiariet i uppdragsloggen: Törndrottningen](docs/bestiary.jpg)
 
 | Fiende | Var | Särskilt |
 |---|---|---|
@@ -212,8 +252,10 @@ hela huvuduppdraget: pratar med Wren, slåss mot skrothandlare i realtid, tillve
 löser ångpannan och skulden, sparar och laddar, slåss mot råttorna turbaserat, rekryterar Hilda och Seraphine,
 överlever ett bakhåll och stör ut kolossen. I akt II klättrar det ner i understaden, testar gift och motgift,
 dödar Sörjans moder (som delar sig), får Motts hjälp, befriar arbetarna i gjuteriet, helar hjärtträdet,
-öppnar landgången, besegrar Arkitekten och väljer arbetarnas slut. Det kontrollerar också mobillayouten och
-att konsolen är fri från fel.
+öppnar landgången, besegrar Arkitekten och väljer arbetarnas slut. Till sist provar det inställningarna,
+packningen, stridskänslan (blink, knuff, paus), bestiariet, tipsen, vattnet, folket och fåglarna i Blackford,
+musiken per område och slutskärmens statistik, och kontrollerar mobillayouten (även inställningar, packning och
+bestiarium) och att konsolen är fri från fel.
 
 ![Dialog med Professor Wren vid vraket](docs/dialogue.jpg)
 

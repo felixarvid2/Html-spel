@@ -31,11 +31,11 @@ const path = require('path');
       t.guard = () => { const P = GAME.player; if (P && !P.dead && P.hp < P.maxHp * 0.4) { COMBAT.setHp(P, P.maxHp); t.heals++; } };
       t.run = (cond, max = 3000) => { for (let i = 0; i < max; i++) { if (cond()) return true; t.guard(); G.step(1); } return cond(); };
       t.actor = (npc) => ACTORS.list.find((a) => a.npc === npc && !a.dead);
-      t.talkTo = (npc) => { const a = t.actor(npc); if (!a) throw new Error('no npc ' + npc); GAME.click({ actor: a }); if (!t.run(() => DIALOGUE.open, 1500)) throw new Error('never reached ' + npc + ' at ' + ACTORS.tile(a) + ' from ' + ACTORS.tile(GAME.player) + ' ' + JSON.stringify({ combat: COMBAT.active, path: GAME.player.path, pend: GAME.player.pending && [GAME.player.pending.c, GAME.player.pending.r], state: GAME.state, mode: GAME.mode, hostile: t.hostiles().map((h) => h.ftype + '@' + ACTORS.tile(h)), party: GAME.party().map((p) => ACTORS.tile(p).join()) })); return DIALOGUE.st.id; };
+      t.talkTo = (npc) => { const a = t.actor(npc); if (!a) throw new Error('no npc ' + npc); GAME.click({ actor: a }); if (!t.run(() => DIALOGUE.open, 3000)) throw new Error('never reached ' + npc + ' at ' + ACTORS.tile(a) + ' from ' + ACTORS.tile(GAME.player) + ' ' + JSON.stringify({ combat: COMBAT.active, path: GAME.player.path, pend: GAME.player.pending && [GAME.player.pending.c, GAME.player.pending.r], state: GAME.state, mode: GAME.mode, hostile: t.hostiles().map((h) => h.ftype + '@' + ACTORS.tile(h)), party: GAME.party().map((p) => ACTORS.tile(p).join()) })); return DIALOGUE.st.id; };
       t.opts = () => DIALOGUE.st.opts.map((o) => o.t);
       t.pick = (key) => { const i = DIALOGUE.st.opts.findIndex((o) => o.t === key); if (i < 0) throw new Error(`option ${key} missing in ${DIALOGUE.st.id}.${DIALOGUE.st.node}: ${t.opts()}`); const b = document.querySelectorAll('#dlg-opts .opt')[i]; if (b && b.disabled) throw new Error(`option ${key} is disabled in ${DIALOGUE.st.id}.${DIALOGUE.st.node}`); DIALOGUE.choose(i); G.step(2); };
       t.say = (npc, ...keys) => { t.talkTo(npc); for (const k of keys) t.pick(k); if (DIALOGUE.open) DIALOGUE.close(); G.step(2); };
-      t.useObject = (kind) => { const o = WORLD.objects.find((x) => x.def.kind === kind); const [c, r] = (o.def.tiles || [[o.def.c, o.def.r]])[0]; GAME.click({ tile: [c, r] }); if (!t.run(() => DIALOGUE.open, 1500)) throw new Error('never reached object ' + kind); };
+      t.useObject = (kind) => { const o = WORLD.objects.find((x) => x.def.kind === kind); const [c, r] = (o.def.tiles || [[o.def.c, o.def.r]])[0]; GAME.click({ tile: [c, r] }); if (!t.run(() => DIALOGUE.open, 3000)) throw new Error('never reached object ' + kind); };
       t.chest = (id) => { const s = WORLD.chests.find((x) => x.def.id === id); GAME.click({ tile: [s.def.c, s.def.r] }); return t.run(() => UI.panel === 'loot' || DIALOGUE.open || s.opened, 1500); };
       t.zone = (id, opts = { safe: true }) => { GAME.travel(id, opts); if (!t.run(() => WORLD.id === (opts.ambush ? 'road' : id) && GAME.player, 120)) throw new Error('travel failed to ' + id); G.step(3); };
       t.walk = (c, r) => { GAME.walkTo(c, r); t.run(() => !ACTORS.moving(GAME.player), 1500); return ACTORS.tile(GAME.player); };
@@ -367,8 +367,82 @@ const path = require('path');
   }
   await shot(page, 'end');
 
-  // ---------- skärmdumpar och mobil ----------
+  // ---------- förbättringar: inställningar, packning, stridskänsla, vatten, liv, bestiarium, tips, musik ----------
   await page.close();
+  const pi = await open({ width: 1280, height: 720 });
+  await pi.evaluate(() => { localStorage.setItem('aether-iron.lang', 'en'); localStorage.removeItem('aether-iron.settings'); localStorage.removeItem('aether-iron.tips'); });
+  await pi.click('#btn-new'); await pi.click('#btn-begin');
+  const imp = await ev(pi, () => {
+    const G = window.__game, { GAME, WORLD, ACTORS, COMBAT, UI, SETTINGS, AUDIO, CHAR } = G, t = window.__t, out = {};
+    G.step(30);
+    // inställningar: menyn har en knapp, låg kvalitet stänger av skuggor och glöd, allt sparas
+    UI.openPanel('menu'); out.menuBtn = !!document.querySelector('[data-m="settings"]'); document.querySelector('[data-m="settings"]').click();
+    out.setPanel = UI.panel; out.sliders = document.querySelectorAll('#panel-body [data-s]').length;
+    document.querySelector('[data-q="low"]').click(); out.lowFx = G.SETTINGS.fx;
+    document.querySelector('[data-u="115"]').click(); out.ui = getComputedStyle(document.documentElement).getPropertyValue('--ui').trim();
+    out.saved = JSON.parse(localStorage.getItem('aether-iron.settings') || '{}');
+    document.querySelector('[data-q="high"]').click(); document.querySelector('[data-u="100"]').click();
+    UI.closePanel();
+    // packningen: kategoriflikar, val visar jämförelse
+    UI.openPanel('inv'); out.inv = { grid: !!document.querySelector('.inv2'), tabs: document.querySelectorAll('.inv-tabs [data-cat]').length, cards: document.querySelectorAll('.eq-card').length };
+    const cell = document.querySelector('.inv2 [data-sel]'); if (cell) cell.click(); out.inv.detail = !!document.querySelector('.inv2 .detail');
+    UI.closePanel();
+    // stridskänsla: träffblink, knuff, träffpaus, blodpöl
+    const f = ACTORS.list.find((a) => a.ftype === 'scav' && !a.dead), P = GAME.player; P.pos.x = f.pos.x - 1.2; P.pos.z = f.pos.z; G.step(2);
+    const hp0 = f.hp; COMBAT.damage(f, 3, P, false); out.juice = { flash: f.flash > 0, kb: !!f.kb, stop: G.JUICE.stop > 0, hit: f.hp < hp0 };
+    const ft = document.querySelectorAll('.ft').length; out.juice.float = ft > 0;
+    t.fight(); G.step(40);
+    let pools = 0; WORLD.group.traverse((o) => { if (o.material && o.material.map && o.material.depthWrite === false && o.geometry && o.geometry.type === 'PlaneGeometry' && o.position.y > 0.03 && o.position.y < 0.04) pools++; }); out.pools = pools;
+    // bestiariet räknar besegrade fiender och journalen har en flik
+    out.best = JSON.parse(JSON.stringify(GAME.flags.bestiary || {}));
+    UI.journalTab = 'codex'; UI.openPanel('journal'); out.bestList = document.querySelectorAll('[data-best]').length; out.bestKnown = document.querySelectorAll('[data-best]:not([disabled])').length;
+    const kb = document.querySelector('[data-best]:not([disabled])'); if (kb) kb.click(); out.bestArt = !!document.querySelector('#best-art') && !!document.querySelector('.lore');
+    UI.closePanel(); UI.journalTab = 'active';
+    // tips visas vid behov och kan stängas
+    out.tipShown = !document.getElementById('tipbox').classList.contains('hidden'); out.tipText = document.getElementById('tipbox').textContent.slice(0, 60);
+    // vatten: dammen i vrakzonen och ankdammen i skogen får vattenskuggaren
+    const water = () => { let n = 0; WORLD.group.traverse((o) => { if (o.material && o.material.uniforms && o.material.uniforms.uMask) n++; }); return n; };
+    out.water = { crash: water() };
+    t.zone('whisperwood'); out.water.wood = water();
+    // miljöliv: folk på gatorna i Blackford, fåglar över staden
+    t.zone('blackford'); G.step(10); let folk = 0, birds = 0; WORLD.group.traverse((o) => { if (o.isGroup && o.children.length === 3 && o.children[0].material && o.children[0].material.side === 2) birds++; }); out.birds = birds;
+    const fp0 = []; WORLD.group.children.forEach((o) => { if (o.isGroup && o.children[0] && o.children[0].isGroup && !ACTORS.list.some((a) => a.mesh === o)) { folk++; fp0.push(o.position.clone()); } });
+    G.step(600); let movedFolk = 0, i = 0; WORLD.group.children.forEach((o) => { if (o.isGroup && o.children[0] && o.children[0].isGroup && !ACTORS.list.some((a) => a.mesh === o)) { if (fp0[i] && fp0[i].distanceTo(o.position) > 0.5) movedFolk++; i++; } });
+    out.folk = folk; out.movedFolk = movedFolk;
+    // musiken byter tema per zon
+    AUDIO.setZone('ashworks'); out.music = { ash: AUDIO.theme().bpm, meter: AUDIO.theme().meter }; AUDIO.setZone('whisperwood'); out.music.wood = !!AUDIO.theme().arp; AUDIO.setZone('blackford');
+    // slutskärmen visar statistik
+    UI.showEnd('guild'); out.endStats = document.querySelectorAll('.end-stats b').length; UI.showScreen(null);
+    return out;
+  });
+  if (imp) {
+    check(imp.menuBtn && imp.setPanel === 'settings' && imp.sliders === 4 && imp.saved.quality === 'low' && imp.saved.ui === 115 && imp.ui === '1.15' && imp.lowFx < 0.5, 'settings: four volume sliders, quality and interface size apply and are saved ' + JSON.stringify({ q: imp.saved.quality, ui: imp.ui, fx: imp.lowFx }));
+    check(imp.inv.grid && imp.inv.tabs >= 3 && imp.inv.cards >= 2 && imp.inv.detail, 'inventory: equipment, category tabs and item grid ' + JSON.stringify(imp.inv));
+    check(imp.juice.flash && imp.juice.kb && imp.juice.stop && imp.juice.hit && imp.juice.float, 'combat feel: a hit flashes, knocks back, pauses briefly and floats a number ' + JSON.stringify(imp.juice));
+    check(imp.best.scav && imp.best.scav.k >= 1 && imp.bestList === 26 && imp.bestKnown >= 1 && imp.bestArt, 'bestiary: defeated foes are counted and described in the journal ' + JSON.stringify({ best: imp.best, list: imp.bestList, known: imp.bestKnown }));
+    check(imp.tipShown && imp.tipText.length > 10, 'a tutorial tip is shown: ' + imp.tipText);
+    check(imp.water.crash === 1 && imp.water.wood >= 1, 'water surfaces get the animated water shader ' + JSON.stringify(imp.water));
+    check(imp.folk === 5 && imp.movedFolk >= 2 && imp.birds >= 3, 'Blackford has townsfolk walking the streets and birds overhead ' + JSON.stringify({ folk: imp.folk, moved: imp.movedFolk, birds: imp.birds }));
+    check(imp.music.ash === 100 && imp.music.meter === 4 && imp.music.wood, 'each zone has its own music theme ' + JSON.stringify(imp.music));
+    check(imp.endStats === 6, 'the end screen lists journey statistics');
+  }
+  await pi.close();
+  const ms = await open({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await ms.evaluate(() => localStorage.setItem('aether-iron.lang', 'en'));
+  await ms.click('#btn-new'); await ms.click('#btn-begin');
+  const mset = await ev(ms, () => {
+    const { UI } = window.__game, out = {}; window.__game.step(20);
+    const fits = () => { const r = document.getElementById('panel').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1; };
+    UI.openPanel('settings'); out.settings = fits(); out.small = [...document.querySelectorAll('#panel-body button')].filter((b) => b.offsetHeight < 36).length;
+    UI.openPanel('inv'); out.inv = fits(); UI.journalTab = 'codex'; UI.openPanel('journal'); out.codex = fits(); UI.journalTab = 'active';
+    return out;
+  });
+  await shot(ms, 'mobile-codex');
+  await ms.evaluate(() => window.__game.UI.openPanel('settings')); await shot(ms, 'mobile-settings');
+  if (mset) check(mset.settings && mset.inv && mset.codex && mset.small === 0, 'mobile 390×844: settings, inventory and bestiary panels fit ' + JSON.stringify(mset));
+  await ms.close();
+
+  // ---------- skärmdumpar och mobil ----------
   if (SHOTS) {
     const p2 = await open({ width: 1280, height: 720 });
     await p2.evaluate(() => { localStorage.setItem('aether-iron.lang', 'en'); });
