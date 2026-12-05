@@ -293,6 +293,8 @@ const path = require('path');
     const P = GAME.player, hp0 = P.hp; window.__game.STATUS.apply(P, 'poison'); window.__game.step(90); out.poisonDmg = hp0 - P.hp; out.tag = !!document.querySelector('.st-tag');
     CHAR.add('antidote', 1); COMBAT.useItem(P, 'antidote'); out.cured = !P.status.poison;
     // Mott ger slemuppdraget; slemdrottningen delar sig när hon dör
+    // ställ figuren bredvid Mott så att vägen dit inte går förbi cisternen (då kan slemdrottningen dö för tidigt)
+    { const m = t.actor('mott'), [mc, mr] = ACTORS.tile(m); for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const c = mc + dc, r = mr + dr; if (!WORLD.blocked(c, r) && !ACTORS.at(c, r)) { P.path = []; P.pos.x = c; P.pos.z = r; break; } } window.__game.step(2); }
     t.talkFight('mott'); t.pick('o.mott.favor'); DIALOGUE.close(); out.slime0 = QUESTS.stage('slime');
     let splits = 0; const baseSummon = GAME.summon; GAME.summon = function (type, near) { if (type === 'slime' || type === 'slimelet') splits++; return baseSummon.call(this, type, near); };
     out.fight = t.fight(40000); GAME.summon = baseSummon; out.splits = splits; out.slime1 = QUESTS.stage('slime');
@@ -441,6 +443,69 @@ const path = require('path');
   await ms.evaluate(() => window.__game.UI.openPanel('settings')); await shot(ms, 'mobile-settings');
   if (mset) check(mset.settings && mset.inv && mset.codex && mset.small === 0, 'mobile 390×844: settings, inventory and bestiary panels fit ' + JSON.stringify(mset));
   await ms.close();
+
+  // ---------- dialog, sparplatser, hjälp, anfallsposer ----------
+  const pr = await open({ width: 1280, height: 720 });
+  await pr.evaluate(() => { localStorage.setItem('aether-iron.lang', 'en'); localStorage.removeItem('aether-iron.settings'); });
+  await pr.click('#btn-new'); await pr.click('#btn-begin');
+  const r3 = await ev(pr, () => {
+    const G = window.__game, { GAME, ACTORS, COMBAT, UI, DIALOGUE, SETTINGS, CHAR, TYPER, TALK, SAVES, CONFIG } = G, t = window.__t, out = {};
+    SETTINGS.set('tips', false); G.step(30);
+    // pratbubblan över professorn, framskriven text och vad som redan är sagt
+    const wren = t.actor('wren'); TALK.refresh(); out.mark = !!(wren && wren.talkMark && wren.talkMark.visible);
+    t.talkTo('wren'); out.typing = TYPER.st.active; const len0 = document.getElementById('dlg-text').textContent.length;
+    G.step(4); const len1 = document.getElementById('dlg-text').textContent.length;
+    G.step(400); const len2 = document.getElementById('dlg-text').textContent.length;
+    out.type = { len0, len1, len2, total: TYPER.st.total, done: !TYPER.st.active };
+    const first = DIALOGUE.st.opts.findIndex((o) => !o.attack && !o.shop && !o.chk && o.t !== 'leave'); const key = DIALOGUE.st.opts[first] && DIALOGUE.st.opts[first].t;
+    DIALOGUE.choose(first); G.step(2); out.heard = !!(GAME.flags.heard && GAME.flags.heard.wren && GAME.flags.heard.wren.includes(key));
+    if (DIALOGUE.open) DIALOGUE.close(); G.step(2);
+    // när allt är hört försvinner bubblan
+    const d = DIALOGUE.D.wren, n = d.n[d.start()]; GAME.flags.heard.wren = n.o.map((o) => o.t); TALK.refresh(); out.markGone = !wren.talkMark.visible;
+    // med inställningen av visas hela repliken direkt
+    SETTINGS.set('typeText', false); t.talkTo('wren'); out.instant = !TYPER.st.active && document.getElementById('dlg-text').textContent.length > 20; DIALOGUE.close(); SETTINGS.set('typeText', true); G.step(2);
+    // sparplatser: spara på plats 1 med bild, panelen visar fyra rader, laddning återställer
+    const gold = CHAR.s.gold; out.saved = SAVES.saveTo(1); const sd = SAVES.read(SAVES.keys[1]);
+    out.thumb = !!(sd && sd.thumb && sd.thumb.startsWith('data:image/jpeg')); out.latest = SAVES.latest() === SAVES.keys[1];
+    UI.openPanel('menu'); document.querySelector('[data-m="save"]').click(); out.panel = UI.panel; out.rows = document.querySelectorAll('.sv-row').length; out.imgs = document.querySelectorAll('.sv-row img').length;
+    out.title = document.getElementById('panel-title').textContent;
+    document.querySelector('[data-save="1"]').click(); out.ask = !!document.querySelector('[data-yes]'); document.querySelector('[data-no]').click();
+    UI.closePanel(); CHAR.s.gold = gold + 77; out.loaded = SAVES.loadFrom(1); G.step(5); out.goldBack = CHAR.s.gold === gold;
+    out.key = CONFIG.saveKey === SAVES.keys[0];
+    // hjälpen öppnas med H och från menyn
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH' })); out.help = UI.panel === 'help' && document.querySelectorAll('.help tr').length >= 14 && document.querySelectorAll('.help kbd').length > 15;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH' })); out.helpClosed = UI.panel !== 'help';
+    UI.openPanel('menu'); out.helpBtn = !!document.querySelector('[data-m="help"]'); UI.closePanel();
+    // anfallsposer: skjutvapen siktar, besvärjelser lyfter armarna, tunga vapen svingas över huvudet
+    const P = GAME.player, B = P.body, pose = (kind) => { P.atkKind = kind; P.anim.atk = 0.6; ACTORS.update(0.016, GAME.time); return +B.armR.rotation.x.toFixed(2); };
+    out.pose = { gun: pose('gun'), cast: pose('cast'), heavy: pose('heavy') };
+    P.anim.atk = 0; ACTORS.update(0.016, GAME.time); out.pose.reset = P.atkKind === null && B.armR.rotation.z === 0;
+    const f = ACTORS.list.find((a) => a.hostile && !a.dead); if (f) { P.pos.x = f.pos.x - 1; P.pos.z = f.pos.z; G.step(2); COMBAT.attack(P, f); out.pose.kind = P.atkKind; }
+    return out;
+  });
+  if (r3) {
+    check(r3.mark && r3.markGone && r3.heard, 'a speech bubble marks people with something new to say and goes away once it is heard ' + JSON.stringify({ m: r3.mark, h: r3.heard, g: r3.markGone }));
+    check(r3.typing && r3.type.len0 < 8 && r3.type.len1 > r3.type.len0 && r3.type.len1 < r3.type.total && r3.type.done && r3.type.len2 >= r3.type.total && r3.instant, 'dialogue text is typed out with voice blips and can be shown at once ' + JSON.stringify(r3.type));
+    check(r3.saved && r3.thumb && r3.latest && r3.panel === 'saves' && r3.rows === 4 && r3.imgs >= 1 && r3.title === 'Saved games' && r3.ask && r3.loaded && r3.goldBack && r3.key, 'save slots: three slots plus quicksave, with a picture; overwriting asks first; loading restores ' + JSON.stringify({ s: r3.saved, th: r3.thumb, l: r3.latest, p: r3.panel, rows: r3.rows, imgs: r3.imgs, t: r3.title, a: r3.ask, ld: r3.loaded, g: r3.goldBack, k: r3.key }));
+    check(r3.help && r3.helpClosed && r3.helpBtn, 'the controls help opens with H and from the menu');
+    check(r3.pose.gun < -1 && r3.pose.cast < -1.5 && r3.pose.heavy < -1 && r3.pose.reset && !!r3.pose.kind, 'attacks pose the arms: aiming, casting, overhead swings ' + JSON.stringify(r3.pose));
+  }
+  await pr.evaluate(() => { const U = window.__game.UI; U.savesMode = 'load'; U.openPanel('saves'); }); await shot(pr, 'saves-panel');
+  await pr.close();
+  const mh = await open({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  await mh.evaluate(() => { localStorage.setItem('aether-iron.lang', 'en'); });
+  await mh.click('#btn-new'); await mh.click('#btn-begin');
+  const mfit = await ev(mh, () => {
+    const { UI, SAVES, SETTINGS } = window.__game, out = {}; SETTINGS.set('tips', false); window.__game.step(20); SAVES.saveTo(2);
+    const fits = () => { const r = document.getElementById('panel').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1; };
+    const wide = () => [...document.querySelectorAll('#panel-body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length;
+    UI.savesMode = 'save'; UI.openPanel('saves'); out.saves = fits(); out.savesWide = wide();
+    UI.openPanel('help'); out.help = fits(); out.helpWide = wide();
+    return out;
+  });
+  await shot(mh, 'mobile-help');
+  if (mfit) check(mfit.saves && mfit.help && mfit.savesWide === 0 && mfit.helpWide === 0, 'mobile 390×844: the save slots and help panels fit ' + JSON.stringify(mfit));
+  await mh.close();
 
   // ---------- skärmdumpar och mobil ----------
   if (SHOTS) {
