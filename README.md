@@ -7,6 +7,24 @@ bygga. Bibliotek som three.js hämtas från en CDN med fast version.
 Spela genom att öppna spelets `index.html` i Chrome, Edge eller Firefox. Spelen fungerar med tangentbord, mus
 och pekskärm. Texten i spelen är på engelska som standard, med svenska som val.
 
+## Webbplatsen
+
+**[felixarvid2.github.io/Html-spel](https://felixarvid2.github.io/Html-spel/)** samlar alla spel på en sida.
+Startsidan är [`index.html`](index.html) i repots rot och publiceras med GitHub Pages direkt från grenen `main`.
+
+![Startsidan: utvalt spel med bildspel och en rad med alla spel](docs/site.jpg)
+
+| | |
+|---|---|
+| ![Spelkorten med genre, beskrivning och Spela-knapp](docs/site-games.jpg) | Ett bildspel visar spelen ett i taget, nyast först. Under det finns ett kort per spel med genre, kort beskrivning och teknik. Håll muspekaren över ett kort så bläddrar det mellan spelets skärmdumpar. Filtrera på genre, eller tryck **Random** för ett slumpat spel. Har du sparat ett spel eller satt ett rekord syns det på kortet (spelen och sidan delar `localStorage` på GitHub Pages). Engelska är standard; svenska väljs med **SV**, tangenten `L` eller `?lang=sv`, och spelen öppnas då på samma språk. |
+
+Uppbyggnaden är lånad från spelportaler som itch.io och Poki: ett stort utvalt spel överst, enhetliga kort med
+bild, titel, en mening om spelet och en tydlig Spela-knapp, och några få genrefilter i stället för en stor
+sidopanel, eftersom samlingen är liten.
+
+**Slå på GitHub Pages en gång:** Settings → Pages → Build and deployment → Source: *Deploy from a branch*,
+Branch: `main`, mapp `/ (root)`. Filen `.nojekyll` gör att filerna publiceras som de är.
+
 ## Spel
 
 | Spel | Vad det är | Teknik |
@@ -107,6 +125,8 @@ Styrning, bilar, banornas uppbyggnad och tester finns i [spelets README](apex-dr
    `mitt-spel/index.html`.
 2. Följ [skillen för spel i en fil](.claude/skills/single-file-html-game/SKILL.md).
 3. Skriv `test/play.js` som spelar igenom alla banor, och lägg till spelet i tabellen ovan.
+4. Lägg till spelet på startsidan: en post i `CONFIG.games` och texterna i `TEXT.en.games` och `TEXT.sv.games` i
+   [`index.html`](index.html). `node test/site.js` fallerar om en spelmapp saknas där.
 
 ## Tester
 
@@ -120,6 +140,7 @@ node bastion-protocol/test/play.js
 node ashen-crown/test/play.js
 node aether-iron/test/play.js
 node apex-drift/test/play.js
+node test/site.js          # startsidan
 ```
 
 Om CDN:en inte går att nå, peka `THREE_DIR` på en lokal `node_modules/three`.
