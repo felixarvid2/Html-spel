@@ -181,6 +181,25 @@
   .card-foot .more svg { width: 15px; height: 15px; }
   .empty { display: none; color: var(--muted); padding: 30px 0; }
 
+  /* ---------- Fler projekt (program som inte körs i webbläsaren) ---------- */
+  .projects { padding: 40px 0 20px; scroll-margin-top: 60px; }
+  .projects h2 { margin: 10px 0 26px; font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.03em; line-height: 1.1; font-weight: 800; }
+  .proj { position: relative; display: grid; grid-template-columns: 1.35fr 1fr; border-radius: var(--radius); background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line); overflow: hidden; transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s, border-color .35s; }
+  .proj:hover, .proj:focus-within { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 50%, transparent); box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .proj .shot { aspect-ratio: 14 / 9; }
+  .proj .shot::after { background: linear-gradient(90deg, transparent 70%, rgba(17, 20, 30, 0.6)); }
+  .proj:hover .bars { opacity: 1; }
+  .proj:hover .shot img.on { transform: scale(1.03); }
+  .proj .body { padding: 28px 30px; justify-content: center; }
+  .proj h3 { margin: 6px 0 2px; font-size: 30px; letter-spacing: -0.025em; line-height: 1.15; font-weight: 800; }
+  .proj .alt { color: var(--dim); font-size: 13px; }
+  .proj p { color: var(--muted); margin: 12px 0 10px; font-size: 15.5px; line-height: 1.6; }
+  .proj .note { font-size: 13.5px; color: var(--dim); margin: 0 0 16px; }
+  .proj .tags { margin-top: 0; }
+  .proj .card-foot { flex-wrap: wrap; }
+  .proj .card-foot .more { margin-left: 0; }
+  @media (max-width: 860px) { .proj { grid-template-columns: 1fr; } .proj .shot::after { background: linear-gradient(0deg, rgba(12, 14, 22, 0.6), transparent 45%); } .proj .body { padding: 20px; } .proj h3 { font-size: 24px; } }
+
   /* ---------- Så är de byggda ---------- */
   .how { padding: 70px 0 40px; scroll-margin-top: 60px; }
   .how h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.03em; line-height: 1.1; margin: 10px 0 12px; font-weight: 800; }
@@ -227,6 +246,7 @@
     </a>
     <nav class="nav" data-t-aria="navLabel">
       <a class="hide-sm" href="#games" data-t="navGames"></a>
+      <a class="hide-sm" href="#projects" data-t="navProjects"></a>
       <a class="hide-sm" href="#how" data-t="navHow"></a>
       <button id="btn-random" type="button" data-t-title="randomTitle">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
@@ -278,6 +298,14 @@
     </div>
   </section>
 
+  <section class="projects" id="projects">
+    <div class="wrap">
+      <div class="eyebrow" data-t="projEyebrow"></div>
+      <h2 data-t="projTitle"></h2>
+      <div id="proj-list"></div>
+    </div>
+  </section>
+
   <section class="how" id="how">
     <div class="wrap">
       <div class="eyebrow" data-t="howEyebrow"></div>
@@ -315,7 +343,7 @@ const TEXT = {
   en: {
     docTitle: 'Html-spel · Browser games in a single file',
     brandTag: 'BROWSER GAMES',
-    navLabel: 'Main menu', navGames: 'Games', navHow: 'How they are made',
+    navLabel: 'Main menu', navGames: 'Games', navProjects: 'Projects', navHow: 'How they are made',
     random: 'Random', randomTitle: 'Play a random game',
     langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)',
     heroLabel: 'Featured game', pickerLabel: 'Choose a featured game',
@@ -340,6 +368,14 @@ const TEXT = {
     ],
     footNote: 'Made with three.js and the Web Audio API. Press <kbd>L</kbd> for Swedish.',
     footSource: 'Source code on GitHub', footTop: 'Back to top',
+    projEyebrow: 'More projects', projTitle: 'Beyond the browser',
+    projects: {
+      natlabb: { name: 'Nätlabb', alt: 'Network lab', kind: 'Linux desktop app · Rust',
+        pitch: 'Draw a network, much like in Cisco Packet Tracer, and it is built for real in the Linux kernel. Computers and routers become network namespaces, cables become veth pairs and switches become Linux bridges or Open vSwitch. Ping from a console, capture traffic with tcpdump and watch the cables light up.',
+        note: 'Interface in Swedish. For Ubuntu 24.04, Debian 13 and later; use a lab computer or a virtual machine.',
+        tags: ['Rust', 'egui', 'network namespaces', 'Open vSwitch', 'VXLAN', 'tcpdump'],
+        primary: 'Download .deb', secondary: 'Source and guide' }
+    },
     games: {
       'signal-lost': { name: 'Signal Lost', alt: '', genre: 'First-person horror · 3 jammers', pitch: 'Night in a foggy forest. With a flashlight and a signal meter, find and shut down three jammers without waking the thing that listens between the trees. Wear headphones.', tags: ['three.js', 'Web Audio', 'stereo signal', 'touch controls'] },
       'apex-drift': { name: 'Apex Drift', alt: '', genre: 'Arcade racing · 3 tracks', pitch: 'Drift through dusk-lit corners to charge your boost, overtake five AI rivals and beat the checkpoint clock on a coast road, in a neon city and over a snowy pass.', tags: ['three.js', 'bloom', 'synthwave', 'touch controls'] },
@@ -354,7 +390,7 @@ const TEXT = {
   sv: {
     docTitle: 'Html-spel · Webbläsarspel i en enda fil',
     brandTag: 'WEBBLÄSARSPEL',
-    navLabel: 'Huvudmeny', navGames: 'Spel', navHow: 'Så är de byggda',
+    navLabel: 'Huvudmeny', navGames: 'Spel', navProjects: 'Projekt', navHow: 'Så är de byggda',
     random: 'Slumpa', randomTitle: 'Spela ett slumpat spel',
     langShort: 'EN', langName: 'In English', langKey: 'In English (L)',
     heroLabel: 'Utvalt spel', pickerLabel: 'Välj utvalt spel',
@@ -379,6 +415,14 @@ const TEXT = {
     ],
     footNote: 'Gjort med three.js och Web Audio API. Tryck <kbd>L</kbd> för engelska.',
     footSource: 'Källkoden på GitHub', footTop: 'Till toppen',
+    projEyebrow: 'Fler projekt', projTitle: 'Utanför webbläsaren',
+    projects: {
+      natlabb: { name: 'Nätlabb', alt: '', kind: 'Skrivbordsprogram för Linux · Rust',
+        pitch: 'Rita ett nät, ungefär som i Cisco Packet Tracer, så byggs det på riktigt i Linux-kärnan. Datorer och routrar blir nätverksnamnrymder, kablar blir veth-par och switchar blir Linux-bryggor eller Open vSwitch. Pinga från en konsol, fånga trafik med tcpdump och se kablarna lysa.',
+        note: 'För Ubuntu 24.04, Debian 13 och senare. Använd en labbdator eller en virtuell maskin.',
+        tags: ['Rust', 'egui', 'nätverksnamnrymder', 'Open vSwitch', 'VXLAN', 'tcpdump'],
+        primary: 'Ladda ner .deb', secondary: 'Källkod och guide' }
+    },
     games: {
       'signal-lost': { name: 'Signal Lost', alt: '', genre: 'Skräck i förstaperson · 3 störsändare', pitch: 'Natt i en dimmig skog. Hitta och stäng av tre störsändare med ficklampa och signalmätare, utan att väcka det som lyssnar mellan träden. Använd hörlurar.', tags: ['three.js', 'Web Audio', 'signal i stereo', 'pekkontroller'] },
       'apex-drift': { name: 'Apex Drift', alt: '', genre: 'Arkadracing · 3 banor', pitch: 'Drifta genom kurvorna i skymningen för att ladda boost, kör om fem AI-förare och slå checkpoint-klockan längs kusten, i en neonstad och över ett snöigt bergspass.', tags: ['three.js', 'bloom', 'synthwave', 'pekkontroller'] },
@@ -418,6 +462,11 @@ const CONFIG = {
     { slug: 'lyktbararen', genres: ['puzzle'], accent: '#ffc46b',
       shots: ['screenshot', 'portal', 'bana2', 'bana3'], save: { key: 'lyktbararen.level', kind: 'saved' } }
   ],
+  // Program som inte körs i webbläsaren: egna repon, länkar till nedladdning och källkod
+  projects: [
+    { id: 'natlabb', accent: '#3fe0b0', shots: ['docs/natlabb.jpg', 'docs/natlabb-welcome.jpg'],
+      primary: 'https://github.com/felixarvid2/natlabb/releases/latest', secondary: 'https://github.com/felixarvid2/natlabb' }
+  ],
   filters: ['all', 'puzzle', 'action', 'strategy', 'rpg', 'racing', 'horror']
 };
 
@@ -436,6 +485,7 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').match
 const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 13l-2 2 2 2M14 13l2 2-2 2"/></svg>',
   brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 9.2 12z"/><path d="M9 12.5c-2.2 0-4 1.8-4 4 0 1.5-1 2.5-2 3 1 .9 2.6 1.5 4 1.5 3.3 0 5.5-2.2 5.5-5"/></svg>',
@@ -616,7 +666,46 @@ function renderStatic() {
     `<div class="feature reveal in"><div class="ico">${ICON[ico]}</div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('');
 }
 
-function renderAll() { renderStatic(); HERO.render(); GRID.render(); GRID.setFilter(GRID.filter); }
+const PROJECTS = {
+  build() {
+    $('proj-list').innerHTML = CONFIG.projects.map((p) => `
+      <article class="proj reveal" id="project-${p.id}" style="--accent:${p.accent}">
+        <div class="shot">
+          ${p.shots.map((s, i) => `<img ${i === 0 ? `src="${s}" class="on" loading="lazy"` : `data-src="${s}"`} alt="">`).join('')}
+          ${p.shots.length > 1 ? `<div class="bars">${p.shots.map((_, i) => `<i${i === 0 ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
+        </div>
+        <div class="body">
+          <div class="genre"></div>
+          <h3></h3>
+          <div class="alt"></div>
+          <p class="pitch"></p>
+          <p class="note"></p>
+          <div class="tags"></div>
+          <div class="card-foot">
+            <a class="btn btn-play" href="${p.primary}">${ICON.dl}<span class="primary"></span></a>
+            <a class="more" href="${p.secondary}">${ICON.ext}<span class="secondary"></span></a>
+          </div>
+        </div>
+      </article>`).join('');
+    document.querySelectorAll('.proj').forEach((c) => GRID.wireHover(c));
+  },
+  render() {
+    CONFIG.projects.forEach((p) => {
+      const c = $('project-' + p.id), tx = t('projects')[p.id];
+      c.querySelector('.genre').textContent = tx.kind;
+      c.querySelector('h3').textContent = tx.name;
+      c.querySelector('.alt').textContent = tx.alt;
+      c.querySelector('.pitch').textContent = tx.pitch;
+      c.querySelector('.note').textContent = tx.note;
+      c.querySelector('.tags').innerHTML = tx.tags.map((x) => `<span>${esc(x)}</span>`).join('');
+      c.querySelector('.primary').textContent = tx.primary;
+      c.querySelector('.secondary').textContent = tx.secondary;
+      c.querySelector('.shot img').alt = tx.name;
+    });
+  }
+};
+
+function renderAll() { renderStatic(); HERO.render(); GRID.render(); GRID.setFilter(GRID.filter); PROJECTS.render(); }
 
 function setLanguage(lang) {
   LANG.current = lang === 'sv' ? 'sv' : 'en';
@@ -689,6 +778,7 @@ function initMotes() {
    ===================================================================== */
 HERO.build();
 GRID.build();
+PROJECTS.build();
 renderAll();
 HERO.schedule();
 initReveal();

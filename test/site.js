@@ -72,6 +72,15 @@ const check = (ok, msg, extra) => {
   check(en.empty.length === 0, 'ingen tom text', en.empty);
   check(en.hrefs.every((h, i) => h === `${slugs[i]}/?lang=en` && fs.existsSync(path.join(ROOT, slugs[i], 'index.html'))), 'spellänkarna pekar på spelens index.html', en.hrefs);
   check(en.readme.every((h, i) => h === `https://github.com/felixarvid2/Html-spel/tree/main/${slugs[i]}`), 'README-länkarna stämmer');
+  // Fler projekt: Nätlabb är ett Linux-program, så kortet länkar till nedladdning och källkod i stället för Spela
+  const proj = await page.evaluate(() => {
+    const c = document.getElementById('project-natlabb');
+    return c && { name: c.querySelector('h3').textContent, dl: c.querySelector('a.btn-play').getAttribute('href'),
+      src: c.querySelector('a.more').getAttribute('href'), btn: c.querySelector('.primary').textContent,
+      nav: document.querySelector('a[href="#projects"]').textContent };
+  });
+  check(proj && proj.name === 'Nätlabb' && proj.dl === 'https://github.com/felixarvid2/natlabb/releases/latest' &&
+    proj.src === 'https://github.com/felixarvid2/natlabb' && proj.btn === 'Download .deb' && proj.nav === 'Projects', 'Nätlabb finns under Projects med nedladdning och källkod', proj);
   const missing = en.images.filter((s) => !fs.existsSync(path.join(ROOT, s)));
   check(missing.length === 0, `alla ${en.images.length} bilder finns`, missing);
 
@@ -109,10 +118,11 @@ const check = (ok, msg, extra) => {
     btn: document.getElementById('btn-lang').textContent, nav: document.querySelector('[data-t="navGames"]').textContent,
     lykt: document.querySelector('#game-lyktbararen .title').textContent,
     href: document.querySelector('#game-lyktbararen a.btn-play').getAttribute('href'),
-    filter: document.querySelector('.filter[data-f="puzzle"]').textContent
+    filter: document.querySelector('.filter[data-f="puzzle"]').textContent,
+    proj: document.querySelector('#project-natlabb .primary').textContent
   }));
   check(sv.lang === 'sv' && sv.saved === 'sv' && sv.btn === 'EN' && sv.nav === 'Spel' && sv.lykt === 'Lyktbäraren' &&
-    sv.href === 'lyktbararen/?lang=sv' && sv.filter.startsWith('Pussel'), 'svenska med knappen, sparas, spelen öppnas på svenska', sv);
+    sv.href === 'lyktbararen/?lang=sv' && sv.filter.startsWith('Pussel') && sv.proj === 'Ladda ner .deb', 'svenska med knappen, sparas, spelen öppnas på svenska', sv);
   await page.keyboard.press('l');
   check(await page.evaluate(() => document.documentElement.lang === 'en' && localStorage.getItem('html-spel.lang') === 'en'), 'tangenten L byter tillbaka till engelska');
 
@@ -160,6 +170,11 @@ const check = (ok, msg, extra) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(OUT, 'desktop-games.png') });
   if (process.env.DOCS) await page.screenshot({ path: path.join(ROOT, 'docs', 'site-games.jpg'), type: 'jpeg', quality: 86 });
+  await page.locator('#projects').scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, -80));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(OUT, 'desktop-projects.png') });
+  if (process.env.DOCS) await page.screenshot({ path: path.join(ROOT, 'docs', 'site-projects.jpg'), type: 'jpeg', quality: 86 });
   await ctx.close();
 
   // ---------- Mobil 390×844 ----------
@@ -184,6 +199,9 @@ const check = (ok, msg, extra) => {
   await m.locator('#games').scrollIntoViewIfNeeded();
   await m.waitForTimeout(400);
   await m.screenshot({ path: path.join(OUT, 'mobile-games.png') });
+  await m.locator('#project-natlabb').scrollIntoViewIfNeeded();
+  await m.waitForTimeout(400);
+  await m.screenshot({ path: path.join(OUT, 'mobile-projects.png') });
   await mctx.close();
 
   check(errors.length === 0, 'inga konsolfel eller misslyckade anrop', errors);
