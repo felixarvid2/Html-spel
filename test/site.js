@@ -65,7 +65,10 @@ const check = (ok, msg, extra) => {
   }));
   check(en.lang === 'en' && en.title.includes('Browser games') && en.nav === 'Games', 'engelska som standard', en.title);
   check(en.cards === slugs.length, `${en.cards} spelkort`);
-  check(en.h1 === 'Apex Drift', 'nyaste spelet är utvalt först', en.h1);
+  check(en.h1 === 'Signal Lost', 'nyaste spelet är utvalt först', en.h1);
+  const intro = await page.$eval('[data-t="heroIntro"]', (e) => e.textContent);
+  const statN = await page.$eval('.stat b', (e) => e.textContent);
+  check(intro.startsWith('Eight 3D games') && statN === String(slugs.length), 'antalet spel räknas från listan', { intro, statN });
   check(en.empty.length === 0, 'ingen tom text', en.empty);
   check(en.hrefs.every((h, i) => h === `${slugs[i]}/?lang=en` && fs.existsSync(path.join(ROOT, slugs[i], 'index.html'))), 'spellänkarna pekar på spelens index.html', en.hrefs);
   check(en.readme.every((h, i) => h === `https://github.com/felixarvid2/Html-spel/tree/main/${slugs[i]}`), 'README-länkarna stämmer');
@@ -74,10 +77,10 @@ const check = (ok, msg, extra) => {
 
   // Spellänken öppnar spelet (sidan svarar 200 och har rätt titel)
   const resp = await page.request.get(base + en.hrefs[0]);
-  check(resp.status() === 200 && (await resp.text()).includes('<title>Apex Drift</title>'), 'första spellänken går att öppna');
+  check(resp.status() === 200 && (await resp.text()).includes('<title>Signal Lost</title>'), 'första spellänken går att öppna');
 
   // Bildspelet: väljaren byter utvalt spel
-  await page.click('.pick[data-i="6"]');
+  await page.click(`.pick[data-i="${slugs.length - 1}"]`);
   const picked = await page.evaluate(() => ({ h1: document.querySelector('#feat h1').textContent, on: document.querySelectorAll('.hero-slide.on').length,
     href: document.querySelector('#feat .btn-play').getAttribute('href') }));
   check(picked.h1 === 'Lanternbearer' && picked.on === 1 && picked.href === 'lyktbararen/?lang=en', 'väljaren byter utvalt spel', picked);
@@ -87,13 +90,16 @@ const check = (ok, msg, extra) => {
   await page.click('.filter[data-f="rpg"]');
   const rpg = await page.$$eval('.card:not(.hidden)', (c) => c.map((x) => x.dataset.slug));
   check(rpg.length === 2 && rpg.includes('aether-iron') && rpg.includes('ashen-crown'), 'filtret Rollspel visar två spel', rpg);
+  await page.click('.filter[data-f="horror"]');
+  const horror = await page.$$eval('.card:not(.hidden)', (c) => c.map((x) => x.dataset.slug));
+  check(horror.length === 1 && horror[0] === 'signal-lost', 'filtret Horror visar Signal Lost', horror);
   await page.click('.filter[data-f="all"]');
   check((await page.$$('.card:not(.hidden)')).length === slugs.length, 'filtret Alla visar alla spel');
 
   // Knappen "Details" rullar till spelets kort
   await page.click('#feat a[data-goto]');
   await page.waitForTimeout(900);
-  const inView = await page.$eval('#game-apex-drift', (c) => { const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  const inView = await page.$eval('#game-signal-lost', (c) => { const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
   check(inView, 'knappen Details visar spelets kort');
 
   // Byt till svenska med knappen, sedan tillbaka med L
@@ -116,16 +122,17 @@ const check = (ok, msg, extra) => {
   await page.evaluate(() => window.__hub.setLanguage('en'));
 
   // Sparade spel och rekord från spelen visas (samma ursprung på GitHub Pages)
-  await page.evaluate(() => { localStorage.setItem('fracture.best', '18450'); localStorage.setItem('cinder-brass.save', '{"room":2}'); localStorage.setItem('bastion-protocol.best', '7'); });
+  await page.evaluate(() => { localStorage.setItem('fracture.best', '18450'); localStorage.setItem('cinder-brass.save', '{"room":2}'); localStorage.setItem('bastion-protocol.best', '7'); localStorage.setItem('signal-lost.best', '263.4'); });
   await page.goto(base, { waitUntil: 'networkidle' });
   const saves = await page.evaluate(() => ({
     fr: document.querySelector('#game-fracture .badges').textContent,
     cb: document.querySelector('#game-cinder-brass .badges').textContent,
     cbBtn: document.querySelector('#game-cinder-brass .play-label').textContent,
     bp: document.querySelector('#game-bastion-protocol .badges').textContent,
-    lyk: document.querySelector('#game-lyktbararen .badges').textContent
+    lyk: document.querySelector('#game-lyktbararen .badges').textContent,
+    sl: document.querySelector('#game-signal-lost .badges').textContent
   }));
-  check(saves.fr === 'Best: 18,450' && saves.cb === 'Saved game' && saves.cbBtn === 'Continue' && saves.bp === 'Best: wave 7' && saves.lyk === '',
+  check(saves.fr === 'Best: 18,450' && saves.cb === 'Saved game' && saves.cbBtn === 'Continue' && saves.bp === 'Best: wave 7' && saves.lyk === '' && saves.sl === 'NewBest: 4:23',
     'sparade spel och rekord visas på korten', saves);
 
   // Muspekaren över ett kort bläddrar mellan skärmdumparna

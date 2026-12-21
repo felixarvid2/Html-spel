@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Html-spel · Browser games in a single file</title>
-<meta name="description" content="Seven 3D browser games, each one a single HTML file. Every model, texture, sound and song is made in code. No downloads: click and play.">
+<meta name="description" content="Eight 3D browser games, each one a single HTML file. Every model, texture, sound and song is made in code. No downloads: click and play.">
 <meta name="theme-color" content="#07080d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Html-spel · Browser games in a single file">
-<meta property="og:description" content="Seven 3D browser games, each one a single HTML file. Click and play.">
+<meta property="og:description" content="Eight 3D browser games, each one a single HTML file. Click and play.">
 <meta property="og:image" content="https://felixarvid2.github.io/Html-spel/aether-iron/docs/screenshot.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffc46b'/%3E%3Cstop offset='1' stop-color='%234fe3d0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='14' y='14' width='36' height='36' rx='6' transform='rotate(45 32 32)' fill='url(%23g)'/%3E%3Crect x='25' y='25' width='14' height='14' rx='2' transform='rotate(45 32 32)' fill='%2307080d'/%3E%3C/svg%3E">
@@ -102,7 +102,7 @@
   /* Väljaren: små bilder av alla spel */
   .picker { display: flex; gap: 10px; margin-top: 40px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 6px; scroll-snap-type: x mandatory; }
   .picker::-webkit-scrollbar { display: none; }
-  .pick { position: relative; flex: 0 0 auto; width: 150px; aspect-ratio: 16 / 9; border-radius: 11px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); padding: 0; cursor: pointer; background: #000; opacity: 0.6; transition: opacity .25s, transform .25s, border-color .25s; scroll-snap-align: start; }
+  .pick { position: relative; flex: 1 1 0; min-width: 124px; max-width: 170px; aspect-ratio: 16 / 9; border-radius: 11px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); padding: 0; cursor: pointer; background: #000; opacity: 0.6; transition: opacity .25s, transform .25s, border-color .25s; scroll-snap-align: start; }
   .pick img { width: 100%; height: 100%; object-fit: cover; }
   .pick span { position: absolute; left: 8px; bottom: 7px; right: 8px; font-size: 11.5px; font-weight: 700; text-align: left; text-shadow: 0 1px 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent 60%); }
@@ -118,7 +118,7 @@
     .hero::before { background: linear-gradient(0deg, var(--bg) 0%, rgba(7, 8, 13, 0.82) 45%, rgba(7, 8, 13, 0.35) 75%, rgba(7, 8, 13, 0.75) 100%); }
     .hero-inner { padding-top: 96px; }
     .feat { min-height: 0; }
-    .pick { width: 124px; }
+    .pick { flex: 0 0 124px; }
   }
 
   /* ---------- Om sidan + siffror ---------- */
@@ -319,17 +319,17 @@ const TEXT = {
     random: 'Random', randomTitle: 'Play a random game',
     langShort: 'SV', langName: 'På svenska', langKey: 'På svenska (L)',
     heroLabel: 'Featured game', pickerLabel: 'Choose a featured game',
-    heroIntro: 'Seven 3D games that run in your browser. Each one is a single HTML file.',
+    heroIntro: (n) => `${['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'][n] || n} 3D games that run in your browser. Each one is a single HTML file.`,
     play: 'Play', cont: 'Continue', details: 'Details', readme: 'README',
-    newBadge: 'New', saved: 'Saved game', best: (v) => `Best: ${v}`, bestWave: (v) => `Best: wave ${v}`,
+    newBadge: 'New', saved: 'Saved game', best: (v) => `Best: ${v}`, bestWave: (v) => `Best: wave ${v}`, bestTime: (v) => `Best: ${v}`,
     touch: 'Touch',
     aboutEyebrow: 'No downloads, no installs',
     aboutTitle: 'Click a game and it <em>just plays</em>.',
     aboutText: 'There are no image or sound files to load. Models, textures, portraits, sound effects and music are all created in code when the game starts. three.js is the only library, fetched from a CDN at a fixed version.',
-    stats: [['7', 'games, all playable here'], ['0', 'image or audio files'], ['1', 'HTML file per game'], ['100%', 'sound made with Web Audio']],
+    stats: [['#', 'games, all playable here'], ['0', 'image or audio files'], ['1', 'HTML file per game'], ['100%', 'sound made with Web Audio']],
     gamesEyebrow: 'The collection', gamesTitle: 'All games',
     filterLabel: 'Filter by genre', empty: 'No games in this genre yet.',
-    genres: { all: 'All', puzzle: 'Puzzle', action: 'Action', strategy: 'Strategy', rpg: 'RPG', racing: 'Racing' },
+    genres: { all: 'All', puzzle: 'Puzzle', action: 'Action', strategy: 'Strategy', rpg: 'RPG', racing: 'Racing', horror: 'Horror' },
     howEyebrow: 'Under the hood', howTitle: 'How the games are made',
     howText: 'Every game follows the same recipe, so a new one starts from a working template and is tested by a robot that plays it from start to finish.',
     features: [
@@ -341,6 +341,7 @@ const TEXT = {
     footNote: 'Made with three.js and the Web Audio API. Press <kbd>L</kbd> for Swedish.',
     footSource: 'Source code on GitHub', footTop: 'Back to top',
     games: {
+      'signal-lost': { name: 'Signal Lost', alt: '', genre: 'First-person horror · 3 jammers', pitch: 'Night in a foggy forest. With a flashlight and a signal meter, find and shut down three jammers without waking the thing that listens between the trees. Wear headphones.', tags: ['three.js', 'Web Audio', 'stereo signal', 'touch controls'] },
       'apex-drift': { name: 'Apex Drift', alt: '', genre: 'Arcade racing · 3 tracks', pitch: 'Drift through dusk-lit corners to charge your boost, overtake five AI rivals and beat the checkpoint clock on a coast road, in a neon city and over a snowy pass.', tags: ['three.js', 'bloom', 'synthwave', 'touch controls'] },
       'aether-iron': { name: 'Aether & Iron', alt: 'Eter & Järn', genre: 'CRPG · 2 acts · 5 endings', pitch: 'Steam engines meet magick. Talk your way through skill checks, fight in real time or in turns, craft gadgets and bombs, recruit companions and choose one of five endings.', tags: ['three.js', 'weather', 'voiced dialogue', '3 save slots'] },
       'ashen-crown': { name: 'Ashen Crown', alt: 'Askkronan', genre: 'Action RPG · 3 bosses', pitch: 'Pick one of three classes, loot weapons with random affixes and fight through three zones to recover the shards of the shattered crown.', tags: ['three.js', 'shadows', 'generative music', 'loot'] },
@@ -357,17 +358,17 @@ const TEXT = {
     random: 'Slumpa', randomTitle: 'Spela ett slumpat spel',
     langShort: 'EN', langName: 'In English', langKey: 'In English (L)',
     heroLabel: 'Utvalt spel', pickerLabel: 'Välj utvalt spel',
-    heroIntro: 'Sju 3D-spel som körs i webbläsaren. Varje spel är en enda HTML-fil.',
+    heroIntro: (n) => `${['Noll', 'Ett', 'Två', 'Tre', 'Fyra', 'Fem', 'Sex', 'Sju', 'Åtta', 'Nio', 'Tio', 'Elva', 'Tolv'][n] || n} 3D-spel som körs i webbläsaren. Varje spel är en enda HTML-fil.`,
     play: 'Spela', cont: 'Fortsätt', details: 'Mer om spelet', readme: 'README',
-    newBadge: 'Nytt', saved: 'Sparat spel', best: (v) => `Rekord: ${v}`, bestWave: (v) => `Rekord: våg ${v}`,
+    newBadge: 'Nytt', saved: 'Sparat spel', best: (v) => `Rekord: ${v}`, bestWave: (v) => `Rekord: våg ${v}`, bestTime: (v) => `Rekord: ${v}`,
     touch: 'Pekskärm',
     aboutEyebrow: 'Inget att ladda ner eller installera',
     aboutTitle: 'Klicka på ett spel så <em>startar det direkt</em>.',
     aboutText: 'Det finns inga bild- eller ljudfiler att ladda. Modeller, texturer, porträtt, ljudeffekter och musik skapas i koden när spelet startar. three.js är det enda biblioteket och hämtas från en CDN med fast version.',
-    stats: [['7', 'spel, alla spelbara här'], ['0', 'bild- eller ljudfiler'], ['1', 'HTML-fil per spel'], ['100%', 'ljud gjort med Web Audio']],
+    stats: [['#', 'spel, alla spelbara här'], ['0', 'bild- eller ljudfiler'], ['1', 'HTML-fil per spel'], ['100%', 'ljud gjort med Web Audio']],
     gamesEyebrow: 'Samlingen', gamesTitle: 'Alla spel',
     filterLabel: 'Filtrera efter genre', empty: 'Inga spel i den här genren än.',
-    genres: { all: 'Alla', puzzle: 'Pussel', action: 'Action', strategy: 'Strategi', rpg: 'Rollspel', racing: 'Racing' },
+    genres: { all: 'Alla', puzzle: 'Pussel', action: 'Action', strategy: 'Strategi', rpg: 'Rollspel', racing: 'Racing', horror: 'Skräck' },
     howEyebrow: 'Under huven', howTitle: 'Så är spelen byggda',
     howText: 'Alla spel följer samma recept. Ett nytt spel börjar från en fungerande mall och testas av en robot som spelar det från början till slut.',
     features: [
@@ -379,6 +380,7 @@ const TEXT = {
     footNote: 'Gjort med three.js och Web Audio API. Tryck <kbd>L</kbd> för engelska.',
     footSource: 'Källkoden på GitHub', footTop: 'Till toppen',
     games: {
+      'signal-lost': { name: 'Signal Lost', alt: '', genre: 'Skräck i förstaperson · 3 störsändare', pitch: 'Natt i en dimmig skog. Hitta och stäng av tre störsändare med ficklampa och signalmätare, utan att väcka det som lyssnar mellan träden. Använd hörlurar.', tags: ['three.js', 'Web Audio', 'signal i stereo', 'pekkontroller'] },
       'apex-drift': { name: 'Apex Drift', alt: '', genre: 'Arkadracing · 3 banor', pitch: 'Drifta genom kurvorna i skymningen för att ladda boost, kör om fem AI-förare och slå checkpoint-klockan längs kusten, i en neonstad och över ett snöigt bergspass.', tags: ['three.js', 'bloom', 'synthwave', 'pekkontroller'] },
       'aether-iron': { name: 'Eter & Järn', alt: 'Aether & Iron', genre: 'Rollspel · 2 akter · 5 slut', pitch: 'Ångteknik möter magi. Prata dig fram med färdighetsprov, strid i realtid eller turordning, tillverka prylar och bomber, värva följeslagare och välj ett av fem slut.', tags: ['three.js', 'väder', 'röster i dialogen', '3 sparplatser'] },
       'ashen-crown': { name: 'Askkronan', alt: 'Ashen Crown', genre: 'Action-rollspel · 3 bossar', pitch: 'Välj en av tre klasser, plocka vapen med slumpade egenskaper och slå dig igenom tre zoner för att hämta skärvorna av den krossade kronan.', tags: ['three.js', 'skuggor', 'generativ musik', 'byte'] },
@@ -399,7 +401,9 @@ const CONFIG = {
   hoverMs: 1100,
   repo: 'https://github.com/felixarvid2/Html-spel/tree/main/',
   games: [
-    { slug: 'apex-drift', genres: ['racing', 'action'], accent: '#ff7ab0', isNew: true,
+    { slug: 'signal-lost', genres: ['horror', 'puzzle'], accent: '#5ff0a8', isNew: true,
+      shots: ['hunt', 'screenshot', 'title'], save: { key: 'signal-lost.best', kind: 'bestTime' } },
+    { slug: 'apex-drift', genres: ['racing', 'action'], accent: '#ff7ab0',
       shots: ['screenshot', 'city', 'frost', 'title'], save: { key: 'apex-drift', kind: 'saved' } },
     { slug: 'aether-iron', genres: ['rpg'], accent: '#e2b467',
       shots: ['screenshot', 'dialogue', 'combat', 'undercity', 'skydock', 'whisperwood'], save: { key: 'aether-iron.save', kind: 'saved' } },
@@ -414,7 +418,7 @@ const CONFIG = {
     { slug: 'lyktbararen', genres: ['puzzle'], accent: '#ffc46b',
       shots: ['screenshot', 'portal', 'bana2', 'bana3'], save: { key: 'lyktbararen.level', kind: 'saved' } }
   ],
-  filters: ['all', 'puzzle', 'action', 'strategy', 'rpg', 'racing']
+  filters: ['all', 'puzzle', 'action', 'strategy', 'rpg', 'racing', 'horror']
 };
 
 /* =====================================================================
@@ -445,6 +449,7 @@ function saveInfo(g) {
   try { v = localStorage.getItem(g.save.key); } catch (e) { return null; }
   if (v == null || v === '' || v === '0') return null;
   if (g.save.kind === 'best') { const n = +v; return n > 0 ? { label: t('best')(n.toLocaleString(LANG.current === 'sv' ? 'sv-SE' : 'en-US')), cont: false } : null; }
+  if (g.save.kind === 'bestTime') { const n = Math.round(+v); return n > 0 ? { label: t('bestTime')(`${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`), cont: false } : null; }
   if (g.save.kind === 'bestWave') { const n = +v; return n > 0 ? { label: t('bestWave')(n), cont: false } : null; }
   return { label: t('saved'), cont: true };
 }
@@ -601,11 +606,12 @@ const GRID = {
 function renderStatic() {
   document.title = t('docTitle');
   document.documentElement.lang = LANG.current;
-  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  const count = CONFIG.games.length;
+  document.querySelectorAll('[data-t]').forEach((el) => { const v = t(el.dataset.t); el.textContent = typeof v === 'function' ? v(count) : v; });
   document.querySelectorAll('[data-t-html]').forEach((el) => { el.innerHTML = t(el.dataset.tHtml); });
   document.querySelectorAll('[data-t-title]').forEach((el) => { el.title = t(el.dataset.tTitle); });
   document.querySelectorAll('[data-t-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.tAria)); });
-  $('stats').innerHTML = t('stats').map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('stats').innerHTML = t('stats').map(([b, s]) => [b === '#' ? String(count) : b, s]).map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   $('features').innerHTML = t('features').map(([ico, h, p]) =>
     `<div class="feature reveal in"><div class="ico">${ICON[ico]}</div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('');
 }

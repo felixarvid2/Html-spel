@@ -55,6 +55,11 @@ Styrning, banornas uppbyggnad och tester finns i [spelets README](lyktbararen/RE
 
 ![Signal Lost: en sändarmast i dimman, reläskåpet och signalmätaren i handen](signal-lost/docs/screenshot.jpg)
 
+| | |
+|---|---|
+| ![Varelsen står framför sändarmasten under en jakt](signal-lost/docs/hunt.jpg) | ![Startskärmen](signal-lost/docs/title.jpg) |
+| Jakt: skärmkanterna blir röda | Startskärmen |
+
 Styrning, hur varelsen beter sig och tester finns i [spelets README](signal-lost/README.md).
 
 ### FRACTURE

@@ -2,6 +2,11 @@
 
 ![Skärmdump från Signal Lost](docs/screenshot.jpg)
 
+| | |
+|---|---|
+| ![Varelsen står framför sändarmasten, skärmkanterna blir röda under jakten](docs/hunt.jpg) | ![Startskärmen med instruktioner och knappen Enter the forest](docs/title.jpg) |
+| Jakt: varelsen i ficklampans sken | Startskärmen |
+
 Ett spänt skräck- och spaningspussel i förstaperson. Det är natt i en dimmig granskog runt en övergiven
 relästation. Du har en ficklampa och en handhållen signalmätare. Tre störsändare pulserar någonstans i mörkret,
 och du ska hitta och stänga av dem. Samtidigt rör sig något skuggliknande mellan träden som dras till ljud och
