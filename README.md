@@ -18,6 +18,13 @@ Startsidan är [`index.html`](index.html) i repots rot och publiceras med GitHub
 |---|---|
 | ![Spelkorten med genre, beskrivning och Spela-knapp](docs/site-games.jpg) | Ett bildspel visar spelen ett i taget, nyast först. Under det finns ett kort per spel med genre, kort beskrivning och teknik. Håll muspekaren över ett kort så bläddrar det mellan spelets skärmdumpar. Filtrera på genre, eller tryck **Random** för ett slumpat spel. Har du sparat ett spel eller satt ett rekord syns det på kortet (spelen och sidan delar `localStorage` på GitHub Pages). Engelska är standard; svenska väljs med **SV**, tangenten `L` eller `?lang=sv`, och spelen öppnas då på samma språk. |
 
+Under spelen finns **Projects** med program som inte körs i webbläsaren. Där ligger
+[Nätlabb](https://github.com/felixarvid2/natlabb), ett skrivbordsprogram för Linux där man ritar ett nät som
+sedan byggs på riktigt i Linux-kärnan. Kortet länkar till senaste `.deb`-paketet och till källkoden. Fler
+projekt läggs till i `CONFIG.projects` och `TEXT.*.projects` i `index.html`.
+
+![Projects-sektionen med Nätlabb](docs/site-projects.jpg)
+
 Uppbyggnaden är lånad från spelportaler som itch.io och Poki: ett stort utvalt spel överst, enhetliga kort med
 bild, titel, en mening om spelet och en tydlig Spela-knapp, och några få genrefilter i stället för en stor
 sidopanel, eftersom samlingen är liten.

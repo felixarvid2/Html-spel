@@ -19,7 +19,9 @@ comments and the repository's READMEs may stay Swedish.
 | Apex Drift (3D arcade racing, drift and boost, AI rivals, three tracks, three.js) | `apex-drift/` |
 
 The root `index.html` is the website (GitHub Pages from `main`, https://felixarvid2.github.io/Html-spel/) that
-links to every game. It follows the same language rules and is tested with `node test/site.js`.
+links to every game. It follows the same language rules and is tested with `node test/site.js`. Programs that
+do not run in the browser (Nätlabb, https://github.com/felixarvid2/natlabb) are listed under Projects:
+`CONFIG.projects` and `TEXT.en.projects` / `TEXT.sv.projects`, with a download and a source link instead of Play.
 
 Lyktbäraren moved here from https://github.com/felixarvid2/test with its history.
 
